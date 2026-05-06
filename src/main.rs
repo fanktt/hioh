@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use ayataka::cli::{Args, Mode};
 use ayataka::patterns::Pattern;
-use ayataka::rendering::{bar_width, phase_label, progress_bar};
+use ayataka::rendering::{phase_label, phase_progress_bar};
 use clap::Parser;
 use crossterm::{
     cursor, execute,
@@ -33,7 +33,7 @@ fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
 
             while elapsed_ms <= total_ms {
                 let remaining_seconds = (total_ms.saturating_sub(elapsed_ms) + 999) / 1_000;
-                let filled = bar_width(elapsed_ms, total_ms, 32);
+                let bar = phase_progress_bar(phase.kind(), elapsed_ms / 1_000, phase.seconds(), 32);
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
                 writeln!(stdout, "ayataka breathing trainer")?;
@@ -48,7 +48,7 @@ fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
                 writeln!(stdout, "Phase: {}", phase_label(phase.kind()))?;
                 writeln!(stdout, "Time left: {}s", remaining_seconds)?;
                 writeln!(stdout)?;
-                writeln!(stdout, "[{}]", progress_bar(32, filled))?;
+                writeln!(stdout, "[{}]", bar)?;
                 stdout.flush()?;
 
                 if elapsed_ms == total_ms {
