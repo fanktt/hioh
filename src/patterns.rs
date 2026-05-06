@@ -1,8 +1,9 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhaseKind {
     Inhale,
-    Hold,
+    HoldFull,
     Exhale,
+    HoldEmpty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +44,7 @@ impl Pattern {
                     seconds: 4,
                 },
                 Phase {
-                    kind: PhaseKind::Hold,
+                    kind: PhaseKind::HoldFull,
                     seconds: 7,
                 },
                 Phase {
@@ -63,7 +64,7 @@ impl Pattern {
                     seconds,
                 },
                 Phase {
-                    kind: PhaseKind::Hold,
+                    kind: PhaseKind::HoldFull,
                     seconds,
                 },
                 Phase {
@@ -71,7 +72,7 @@ impl Pattern {
                     seconds,
                 },
                 Phase {
-                    kind: PhaseKind::Hold,
+                    kind: PhaseKind::HoldEmpty,
                     seconds,
                 },
             ],

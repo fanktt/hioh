@@ -19,7 +19,7 @@ fn four_seven_eight_pattern_uses_expected_sequence() {
     assert_eq!(pattern.name(), "478");
     assert_eq!(
         pattern.phase_kinds(),
-        vec![PhaseKind::Inhale, PhaseKind::Hold, PhaseKind::Exhale]
+        vec![PhaseKind::Inhale, PhaseKind::HoldFull, PhaseKind::Exhale]
     );
     assert_eq!(pattern.phase_seconds(), vec![4, 7, 8]);
 }
@@ -33,9 +33,9 @@ fn box_pattern_uses_four_equal_phases() {
         pattern.phase_kinds(),
         vec![
             PhaseKind::Inhale,
-            PhaseKind::Hold,
+            PhaseKind::HoldFull,
             PhaseKind::Exhale,
-            PhaseKind::Hold,
+            PhaseKind::HoldEmpty,
         ]
     );
     assert_eq!(pattern.phase_seconds(), vec![4, 4, 4, 4]);

@@ -4,7 +4,8 @@ use ayataka::rendering::{phase_label, phase_progress_bar};
 #[test]
 fn phase_labels_are_human_readable() {
     assert_eq!(phase_label(PhaseKind::Inhale), "Inhale");
-    assert_eq!(phase_label(PhaseKind::Hold), "Hold");
+    assert_eq!(phase_label(PhaseKind::HoldFull), "Hold");
+    assert_eq!(phase_label(PhaseKind::HoldEmpty), "Hold");
     assert_eq!(phase_label(PhaseKind::Exhale), "Exhale");
 }
 
@@ -36,7 +37,6 @@ fn exhale_is_full_at_start_and_empty_at_end() {
 
 #[test]
 fn inhale_easing_is_slow_at_start() {
-    // ease_in: at progress=0.5 visual fill = 0.25 * width, so fewer than half the chars are non-space
     let bar = phase_progress_bar(PhaseKind::Inhale, 0.5, 10);
     let non_space = bar.chars().filter(|&c| c != ' ').count();
     assert!(
@@ -47,7 +47,6 @@ fn inhale_easing_is_slow_at_start() {
 
 #[test]
 fn exhale_easing_is_fast_at_start() {
-    // ease_out: at progress=0.5 visual fill = 0.75 * width, so more than half the chars are non-space
     let bar = phase_progress_bar(PhaseKind::Exhale, 0.5, 10);
     let non_space = bar.chars().filter(|&c| c != ' ').count();
     assert!(
@@ -66,9 +65,12 @@ fn bar_length_always_equals_total_width() {
             (PhaseKind::Exhale, 0.0),
             (PhaseKind::Exhale, 0.5),
             (PhaseKind::Exhale, 1.0),
-            (PhaseKind::Hold, 0.0),
-            (PhaseKind::Hold, 0.25),
-            (PhaseKind::Hold, 0.5),
+            (PhaseKind::HoldFull, 0.0),
+            (PhaseKind::HoldFull, 0.25),
+            (PhaseKind::HoldFull, 0.5),
+            (PhaseKind::HoldEmpty, 0.0),
+            (PhaseKind::HoldEmpty, 0.25),
+            (PhaseKind::HoldEmpty, 0.5),
         ] {
             let bar = phase_progress_bar(kind, progress, width);
             assert_eq!(
@@ -81,33 +83,37 @@ fn bar_length_always_equals_total_width() {
 }
 
 #[test]
-fn hold_ripple_is_uniform_at_rest() {
-    // progress=0.0 → wave=0.0 → all cells at BASE_DENSITY → ⣶
-    let bar = phase_progress_bar(PhaseKind::Hold, 0.0, 8);
+fn hold_full_is_dense_at_rest() {
+    let bar = phase_progress_bar(PhaseKind::HoldFull, 0.0, 8);
     assert!(
-        bar.chars().all(|c| c == '⣶'),
-        "hold at rest (progress=0.0) should be uniform ⣶, got: {bar}"
+        bar.chars().all(|c| c == '⣿'),
+        "HoldFull at rest should be all ⣿, got: {bar}"
     );
 }
 
 #[test]
-fn hold_ripple_center_is_denser_than_edges_at_peak() {
-    // progress=0.25 → wave=1.0 (peak)
-    let bar = phase_progress_bar(PhaseKind::Hold, 0.25, 8);
+fn hold_empty_is_sparse_at_rest() {
+    let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.0, 8);
+    assert!(
+        bar.chars().all(|c| c == '⣀'),
+        "HoldEmpty at rest should be all ⣀, got: {bar}"
+    );
+}
+
+#[test]
+fn hold_full_ripple_dips_at_center_on_peak() {
+    let bar = phase_progress_bar(PhaseKind::HoldFull, 0.25, 8);
     let chars: Vec<char> = bar.chars().collect();
-    // Center cells (3 and 4) should be ⣿
-    assert_eq!(chars[3], '⣿', "center-left should be ⣿ at peak, got: {bar}");
-    assert_eq!(
-        chars[4], '⣿',
-        "center-right should be ⣿ at peak, got: {bar}"
-    );
-    // Edge cells should not be ⣿
-    assert_ne!(
-        chars[0], '⣿',
-        "left edge should not be ⣿ at peak, got: {bar}"
-    );
-    assert_ne!(
-        chars[7], '⣿',
-        "right edge should not be ⣿ at peak, got: {bar}"
-    );
+    assert_eq!(chars[0], '⣿', "HoldFull peak: left edge should be ⣿, got: {bar}");
+    assert_eq!(chars[7], '⣿', "HoldFull peak: right edge should be ⣿, got: {bar}");
+    assert_ne!(chars[3], '⣿', "HoldFull peak: center-left should dip below ⣿, got: {bar}");
+    assert_ne!(chars[4], '⣿', "HoldFull peak: center-right should dip below ⣿, got: {bar}");
+}
+
+#[test]
+fn hold_empty_ripple_rises_at_center_on_peak() {
+    let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.25, 8);
+    let chars: Vec<char> = bar.chars().collect();
+    assert_ne!(chars[3], '⣀', "HoldEmpty peak: center-left should rise above ⣀, got: {bar}");
+    assert_ne!(chars[4], '⣀', "HoldEmpty peak: center-right should rise above ⣀, got: {bar}");
 }

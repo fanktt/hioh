@@ -1,13 +1,16 @@
 use crate::patterns::PhaseKind;
 
 const BRAILLE: [char; 8] = [' ', '⣀', '⣄', '⣤', '⣦', '⣶', '⣷', '⣿'];
-const BASE_DENSITY: f64 = 5.0 / 7.0; // ⣶ — the "resting" density for Hold
+const BASE_DENSITY: f64 = 5.0 / 7.0;
+const FULL_DENSITY: f64 = 1.0;
+const EMPTY_DENSITY: f64 = 1.0 / 7.0;
 
 pub fn phase_label(kind: PhaseKind) -> &'static str {
     match kind {
         PhaseKind::Inhale => "Inhale",
-        PhaseKind::Hold => "Hold",
+        PhaseKind::HoldFull => "Hold",
         PhaseKind::Exhale => "Exhale",
+        PhaseKind::HoldEmpty => "Hold",
     }
 }
 
@@ -31,16 +34,32 @@ fn braille_bar(progress: f64, total_width: usize) -> String {
         .collect()
 }
 
-fn hold_braille_ripple(progress: f64, total_width: usize) -> String {
-    // Triangle wave: 0→1→0→1 with period = 25% of phase duration
-    let wave = 1.0 - ((progress * 4.0 % 2.0) - 1.0).abs();
+fn hold_wave(progress: f64) -> f64 {
+    1.0 - ((progress * 4.0 % 2.0) - 1.0).abs()
+}
+
+fn hold_full_ripple(progress: f64, total_width: usize) -> String {
+    let wave = hold_wave(progress);
     let center = (total_width as f64 - 1.0) / 2.0;
     let half_width = total_width as f64 / 2.0;
     (0..total_width)
         .map(|i| {
             let dist = (i as f64 - center).abs() / half_width;
             let ripple = (wave - dist).max(0.0);
-            braille_char(BASE_DENSITY + (1.0 - BASE_DENSITY) * ripple)
+            braille_char(FULL_DENSITY - (FULL_DENSITY - BASE_DENSITY) * ripple)
+        })
+        .collect()
+}
+
+fn hold_empty_ripple(progress: f64, total_width: usize) -> String {
+    let wave = hold_wave(progress);
+    let center = (total_width as f64 - 1.0) / 2.0;
+    let half_width = total_width as f64 / 2.0;
+    (0..total_width)
+        .map(|i| {
+            let dist = (i as f64 - center).abs() / half_width;
+            let ripple = (wave - dist).max(0.0);
+            braille_char(EMPTY_DENSITY + (BASE_DENSITY - EMPTY_DENSITY) * ripple)
         })
         .collect()
 }
@@ -49,6 +68,7 @@ pub fn phase_progress_bar(kind: PhaseKind, progress: f64, total_width: usize) ->
     match kind {
         PhaseKind::Inhale => braille_bar(ease_in(progress), total_width),
         PhaseKind::Exhale => braille_bar(ease_out(1.0 - progress), total_width),
-        PhaseKind::Hold => hold_braille_ripple(progress, total_width),
+        PhaseKind::HoldFull => hold_full_ripple(progress, total_width),
+        PhaseKind::HoldEmpty => hold_empty_ripple(progress, total_width),
     }
 }
