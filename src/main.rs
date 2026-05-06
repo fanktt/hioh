@@ -33,7 +33,8 @@ fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
 
             while elapsed_ms <= total_ms {
                 let remaining_seconds = (total_ms.saturating_sub(elapsed_ms) + 999) / 1_000;
-                let bar = phase_progress_bar(phase.kind(), elapsed_ms / 1_000, phase.seconds(), 32);
+                let progress = elapsed_ms as f64 / total_ms as f64;
+                let bar = phase_progress_bar(phase.kind(), progress, 32);
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
                 writeln!(stdout, "ayataka breathing trainer")?;

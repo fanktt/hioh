@@ -1,5 +1,5 @@
 use ayataka::patterns::PhaseKind;
-use ayataka::rendering::{bar_width, phase_bar_width, phase_label, phase_progress_bar};
+use ayataka::rendering::{phase_label, phase_progress_bar};
 
 #[test]
 fn phase_labels_are_human_readable() {
@@ -9,44 +9,90 @@ fn phase_labels_are_human_readable() {
 }
 
 #[test]
-fn bar_width_scales_elapsed_time_to_total_width() {
-    assert_eq!(bar_width(0, 4, 20), 0);
-    assert_eq!(bar_width(2, 4, 20), 10);
-    assert_eq!(bar_width(4, 4, 20), 20);
+fn inhale_is_empty_at_start_and_full_at_end() {
+    let empty = phase_progress_bar(PhaseKind::Inhale, 0.0, 8);
+    assert_eq!(empty.chars().count(), 8);
+    assert!(empty.chars().all(|c| c == ' '), "inhale at 0.0 should be empty, got: {empty}");
+
+    let full = phase_progress_bar(PhaseKind::Inhale, 1.0, 8);
+    assert_eq!(full, "⣿⣿⣿⣿⣿⣿⣿⣿".to_string());
 }
 
 #[test]
-fn bar_width_caps_at_total_width() {
-    assert_eq!(bar_width(5, 4, 20), 20);
+fn exhale_is_full_at_start_and_empty_at_end() {
+    let full = phase_progress_bar(PhaseKind::Exhale, 0.0, 8);
+    assert_eq!(full, "⣿⣿⣿⣿⣿⣿⣿⣿".to_string());
+
+    let empty = phase_progress_bar(PhaseKind::Exhale, 1.0, 8);
+    assert_eq!(empty.chars().count(), 8);
+    assert!(empty.chars().all(|c| c == ' '), "exhale at 1.0 should be empty, got: {empty}");
 }
 
 #[test]
-fn phase_bar_width_grows_on_inhale_and_shrinks_on_exhale() {
-    assert_eq!(phase_bar_width(PhaseKind::Inhale, 0, 4, 20), 0);
-    assert_eq!(phase_bar_width(PhaseKind::Inhale, 2, 4, 20), 10);
-    assert_eq!(phase_bar_width(PhaseKind::Inhale, 4, 4, 20), 20);
-
-    assert_eq!(phase_bar_width(PhaseKind::Exhale, 0, 4, 20), 20);
-    assert_eq!(phase_bar_width(PhaseKind::Exhale, 2, 4, 20), 10);
-    assert_eq!(phase_bar_width(PhaseKind::Exhale, 4, 4, 20), 0);
+fn inhale_easing_is_slow_at_start() {
+    // ease_in: at progress=0.5 visual fill = 0.25 * width, so fewer than half the chars are non-space
+    let bar = phase_progress_bar(PhaseKind::Inhale, 0.5, 10);
+    let non_space = bar.chars().filter(|&c| c != ' ').count();
+    assert!(
+        non_space < 5,
+        "ease_in at 0.5 should be less than half filled, got {non_space}/10 in: {bar}"
+    );
 }
 
 #[test]
-fn hold_phase_progress_bar_ripples_from_the_center() {
-    assert_eq!(
-        phase_progress_bar(PhaseKind::Hold, 0, 4, 8),
-        "########".to_string()
+fn exhale_easing_is_fast_at_start() {
+    // ease_out: at progress=0.5 visual fill = 0.75 * width, so more than half the chars are non-space
+    let bar = phase_progress_bar(PhaseKind::Exhale, 0.5, 10);
+    let non_space = bar.chars().filter(|&c| c != ' ').count();
+    assert!(
+        non_space > 5,
+        "ease_out at 0.5 should be more than half filled, got {non_space}/10 in: {bar}"
     );
-    assert_eq!(
-        phase_progress_bar(PhaseKind::Hold, 1, 4, 8),
-        "###**###".to_string()
+}
+
+#[test]
+fn bar_length_always_equals_total_width() {
+    for width in [1, 8, 16, 32] {
+        for (kind, progress) in [
+            (PhaseKind::Inhale, 0.0),
+            (PhaseKind::Inhale, 0.5),
+            (PhaseKind::Inhale, 1.0),
+            (PhaseKind::Exhale, 0.0),
+            (PhaseKind::Exhale, 0.5),
+            (PhaseKind::Exhale, 1.0),
+            (PhaseKind::Hold, 0.0),
+            (PhaseKind::Hold, 0.25),
+            (PhaseKind::Hold, 0.5),
+        ] {
+            let bar = phase_progress_bar(kind, progress, width);
+            assert_eq!(
+                bar.chars().count(),
+                width,
+                "bar should have {width} chars for {kind:?} at {progress}, got: {bar}"
+            );
+        }
+    }
+}
+
+#[test]
+fn hold_ripple_is_uniform_at_rest() {
+    // progress=0.0 → wave=0.0 → all cells at BASE_DENSITY → ⣶
+    let bar = phase_progress_bar(PhaseKind::Hold, 0.0, 8);
+    assert!(
+        bar.chars().all(|c| c == '⣶'),
+        "hold at rest (progress=0.0) should be uniform ⣶, got: {bar}"
     );
-    assert_eq!(
-        phase_progress_bar(PhaseKind::Hold, 2, 4, 8),
-        "##****##".to_string()
-    );
-    assert_eq!(
-        phase_progress_bar(PhaseKind::Hold, 3, 4, 8),
-        "###**###".to_string()
-    );
+}
+
+#[test]
+fn hold_ripple_center_is_denser_than_edges_at_peak() {
+    // progress=0.25 → wave=1.0 (peak)
+    let bar = phase_progress_bar(PhaseKind::Hold, 0.25, 8);
+    let chars: Vec<char> = bar.chars().collect();
+    // Center cells (3 and 4) should be ⣿
+    assert_eq!(chars[3], '⣿', "center-left should be ⣿ at peak, got: {bar}");
+    assert_eq!(chars[4], '⣿', "center-right should be ⣿ at peak, got: {bar}");
+    // Edge cells should not be ⣿
+    assert_ne!(chars[0], '⣿', "left edge should not be ⣿ at peak, got: {bar}");
+    assert_ne!(chars[7], '⣿', "right edge should not be ⣿ at peak, got: {bar}");
 }

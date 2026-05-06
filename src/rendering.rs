@@ -1,5 +1,8 @@
 use crate::patterns::PhaseKind;
 
+const BRAILLE: [char; 8] = [' ', '⣀', '⣄', '⣤', '⣦', '⣶', '⣷', '⣿'];
+const BASE_DENSITY: f64 = 5.0 / 7.0; // ⣶ — the "resting" density for Hold
+
 pub fn phase_label(kind: PhaseKind) -> &'static str {
     match kind {
         PhaseKind::Inhale => "Inhale",
@@ -8,64 +11,44 @@ pub fn phase_label(kind: PhaseKind) -> &'static str {
     }
 }
 
-pub fn bar_width(elapsed_seconds: u64, total_seconds: u64, total_width: usize) -> usize {
-    if total_seconds == 0 {
-        return total_width;
-    }
-
-    let elapsed_seconds = elapsed_seconds.min(total_seconds);
-    ((elapsed_seconds as f64 / total_seconds as f64) * total_width as f64).round() as usize
+fn ease_in(t: f64) -> f64 {
+    t * t
 }
 
-pub fn phase_bar_width(
-    kind: PhaseKind,
-    elapsed_seconds: u64,
-    total_seconds: u64,
-    total_width: usize,
-) -> usize {
+fn ease_out(t: f64) -> f64 {
+    1.0 - (1.0 - t) * (1.0 - t)
+}
+
+fn braille_char(density: f64) -> char {
+    let idx = ((density.clamp(0.0, 1.0) * 7.0).round() as usize).min(7);
+    BRAILLE[idx]
+}
+
+fn braille_bar(progress: f64, total_width: usize) -> String {
+    let fill = progress.clamp(0.0, 1.0) * total_width as f64;
+    (0..total_width)
+        .map(|i| braille_char((fill - i as f64).clamp(0.0, 1.0)))
+        .collect()
+}
+
+fn hold_braille_ripple(progress: f64, total_width: usize) -> String {
+    // Triangle wave: 0→1→0→1 with period = 25% of phase duration
+    let wave = 1.0 - ((progress * 4.0 % 2.0) - 1.0).abs();
+    let center = (total_width as f64 - 1.0) / 2.0;
+    let half_width = total_width as f64 / 2.0;
+    (0..total_width)
+        .map(|i| {
+            let dist = (i as f64 - center).abs() / half_width;
+            let ripple = (wave - dist).max(0.0);
+            braille_char(BASE_DENSITY + (1.0 - BASE_DENSITY) * ripple)
+        })
+        .collect()
+}
+
+pub fn phase_progress_bar(kind: PhaseKind, progress: f64, total_width: usize) -> String {
     match kind {
-        PhaseKind::Inhale => bar_width(elapsed_seconds, total_seconds, total_width),
-        PhaseKind::Hold => total_width,
-        PhaseKind::Exhale => total_width - bar_width(elapsed_seconds, total_seconds, total_width),
+        PhaseKind::Inhale => braille_bar(ease_in(progress), total_width),
+        PhaseKind::Exhale => braille_bar(ease_out(1.0 - progress), total_width),
+        PhaseKind::Hold => hold_braille_ripple(progress, total_width),
     }
-}
-
-pub fn progress_bar(width: usize, filled: usize) -> String {
-    let filled = filled.min(width);
-    format!("{}{}", "#".repeat(filled), "-".repeat(width - filled))
-}
-
-pub fn phase_progress_bar(
-    kind: PhaseKind,
-    elapsed_seconds: u64,
-    total_seconds: u64,
-    total_width: usize,
-) -> String {
-    if kind == PhaseKind::Hold {
-        return hold_ripple_bar(elapsed_seconds, total_width);
-    }
-
-    progress_bar(
-        total_width,
-        phase_bar_width(kind, elapsed_seconds, total_seconds, total_width),
-    )
-}
-
-fn hold_ripple_bar(elapsed_seconds: u64, total_width: usize) -> String {
-    let wave = match elapsed_seconds % 4 {
-        0 => 0,
-        1 | 3 => 2,
-        _ => 4,
-    }
-    .min(total_width);
-
-    let left_hashes = (total_width - wave) / 2;
-    let right_hashes = total_width - wave - left_hashes;
-
-    format!(
-        "{}{}{}",
-        "#".repeat(left_hashes),
-        "*".repeat(wave),
-        "#".repeat(right_hashes)
-    )
 }
