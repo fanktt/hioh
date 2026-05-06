@@ -12,7 +12,10 @@ fn phase_labels_are_human_readable() {
 fn inhale_is_empty_at_start_and_full_at_end() {
     let empty = phase_progress_bar(PhaseKind::Inhale, 0.0, 8);
     assert_eq!(empty.chars().count(), 8);
-    assert!(empty.chars().all(|c| c == ' '), "inhale at 0.0 should be empty, got: {empty}");
+    assert!(
+        empty.chars().all(|c| c == ' '),
+        "inhale at 0.0 should be empty, got: {empty}"
+    );
 
     let full = phase_progress_bar(PhaseKind::Inhale, 1.0, 8);
     assert_eq!(full, "⣿⣿⣿⣿⣿⣿⣿⣿".to_string());
@@ -25,7 +28,10 @@ fn exhale_is_full_at_start_and_empty_at_end() {
 
     let empty = phase_progress_bar(PhaseKind::Exhale, 1.0, 8);
     assert_eq!(empty.chars().count(), 8);
-    assert!(empty.chars().all(|c| c == ' '), "exhale at 1.0 should be empty, got: {empty}");
+    assert!(
+        empty.chars().all(|c| c == ' '),
+        "exhale at 1.0 should be empty, got: {empty}"
+    );
 }
 
 #[test]
@@ -91,8 +97,17 @@ fn hold_ripple_center_is_denser_than_edges_at_peak() {
     let chars: Vec<char> = bar.chars().collect();
     // Center cells (3 and 4) should be ⣿
     assert_eq!(chars[3], '⣿', "center-left should be ⣿ at peak, got: {bar}");
-    assert_eq!(chars[4], '⣿', "center-right should be ⣿ at peak, got: {bar}");
+    assert_eq!(
+        chars[4], '⣿',
+        "center-right should be ⣿ at peak, got: {bar}"
+    );
     // Edge cells should not be ⣿
-    assert_ne!(chars[0], '⣿', "left edge should not be ⣿ at peak, got: {bar}");
-    assert_ne!(chars[7], '⣿', "right edge should not be ⣿ at peak, got: {bar}");
+    assert_ne!(
+        chars[0], '⣿',
+        "left edge should not be ⣿ at peak, got: {bar}"
+    );
+    assert_ne!(
+        chars[7], '⣿',
+        "right edge should not be ⣿ at peak, got: {bar}"
+    );
 }
