@@ -104,16 +104,34 @@ fn hold_empty_is_sparse_at_rest() {
 fn hold_full_ripple_dips_at_center_on_peak() {
     let bar = phase_progress_bar(PhaseKind::HoldFull, 0.25, 8);
     let chars: Vec<char> = bar.chars().collect();
-    assert_eq!(chars[0], '⣿', "HoldFull peak: left edge should be ⣿, got: {bar}");
-    assert_eq!(chars[7], '⣿', "HoldFull peak: right edge should be ⣿, got: {bar}");
-    assert_ne!(chars[3], '⣿', "HoldFull peak: center-left should dip below ⣿, got: {bar}");
-    assert_ne!(chars[4], '⣿', "HoldFull peak: center-right should dip below ⣿, got: {bar}");
+    assert_eq!(
+        chars[0], '⣿',
+        "HoldFull peak: left edge should be ⣿, got: {bar}"
+    );
+    assert_eq!(
+        chars[7], '⣿',
+        "HoldFull peak: right edge should be ⣿, got: {bar}"
+    );
+    assert_ne!(
+        chars[3], '⣿',
+        "HoldFull peak: center-left should dip below ⣿, got: {bar}"
+    );
+    assert_ne!(
+        chars[4], '⣿',
+        "HoldFull peak: center-right should dip below ⣿, got: {bar}"
+    );
 }
 
 #[test]
 fn hold_empty_ripple_rises_at_center_on_peak() {
     let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.25, 8);
     let chars: Vec<char> = bar.chars().collect();
-    assert_ne!(chars[3], '⣀', "HoldEmpty peak: center-left should rise above ⣀, got: {bar}");
-    assert_ne!(chars[4], '⣀', "HoldEmpty peak: center-right should rise above ⣀, got: {bar}");
+    assert_ne!(
+        chars[3], '⣀',
+        "HoldEmpty peak: center-left should rise above ⣀, got: {bar}"
+    );
+    assert_ne!(
+        chars[4], '⣀',
+        "HoldEmpty peak: center-right should rise above ⣀, got: {bar}"
+    );
 }
