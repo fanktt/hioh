@@ -37,8 +37,6 @@ fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
                 let bar = phase_progress_bar(phase.kind(), progress, 32);
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-                writeln!(stdout, "ayataka breathing trainer")?;
-                writeln!(stdout)?;
                 writeln!(
                     stdout,
                     "Mode: {}    Cycle: {}/{}",

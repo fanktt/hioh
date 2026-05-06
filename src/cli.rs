@@ -21,6 +21,6 @@ pub struct Args {
     #[arg(short, long, default_value_t = 4)]
     pub seconds: u64,
 
-    #[arg(long, default_value_t = 250)]
+    #[arg(long, default_value_t = 50)]
     pub tick_ms: u64,
 }

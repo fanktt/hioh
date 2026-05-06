@@ -14,10 +14,6 @@ pub fn phase_label(kind: PhaseKind) -> &'static str {
     }
 }
 
-fn ease_in(t: f64) -> f64 {
-    t * t
-}
-
 fn ease_out(t: f64) -> f64 {
     1.0 - (1.0 - t) * (1.0 - t)
 }
@@ -66,7 +62,7 @@ fn hold_empty_ripple(progress: f64, total_width: usize) -> String {
 
 pub fn phase_progress_bar(kind: PhaseKind, progress: f64, total_width: usize) -> String {
     match kind {
-        PhaseKind::Inhale => braille_bar(ease_in(progress), total_width),
+        PhaseKind::Inhale => braille_bar(progress, total_width),
         PhaseKind::Exhale => braille_bar(ease_out(1.0 - progress), total_width),
         PhaseKind::HoldFull => hold_full_ripple(progress, total_width),
         PhaseKind::HoldEmpty => hold_empty_ripple(progress, total_width),
