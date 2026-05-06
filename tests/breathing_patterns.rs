@@ -1,4 +1,4 @@
-use ayataka::patterns::{Pattern, PhaseKind};
+use hioh::patterns::{Pattern, PhaseKind};
 
 #[test]
 fn equal_pattern_uses_same_duration_for_inhale_and_exhale() {

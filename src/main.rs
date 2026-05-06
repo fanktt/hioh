@@ -2,10 +2,10 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::Duration;
 
-use ayataka::cli::{Args, Mode};
-use ayataka::menu::select_mode;
-use ayataka::patterns::Pattern;
-use ayataka::rendering::{phase_label, phase_progress_bar};
+use hioh::cli::{Args, Mode};
+use hioh::menu::select_mode;
+use hioh::patterns::Pattern;
+use hioh::rendering::{phase_label, phase_progress_bar};
 use clap::Parser;
 use crossterm::{
     cursor, execute,

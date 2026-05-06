@@ -1,5 +1,5 @@
-use ayataka::patterns::PhaseKind;
-use ayataka::rendering::{phase_label, phase_progress_bar};
+use hioh::patterns::PhaseKind;
+use hioh::rendering::{phase_label, phase_progress_bar};
 
 #[test]
 fn phase_labels_are_human_readable() {

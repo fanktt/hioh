@@ -9,7 +9,7 @@ pub enum Mode {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = "ayataka")]
+#[command(name = "hioh")]
 #[command(about = "Terminal breathing trainer")]
 pub struct Args {
     #[arg(value_enum)]
