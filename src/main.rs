@@ -2,29 +2,76 @@ use std::io::{self, Write};
 use std::thread;
 use std::time::Duration;
 
-use hioh::cli::{Args, Mode};
-use hioh::menu::select_mode;
-use hioh::patterns::Pattern;
-use hioh::rendering::{phase_label, phase_progress_bar};
 use clap::Parser;
 use crossterm::{
-    cursor, execute,
-    terminal::{Clear, ClearType},
+    cursor,
+    event::{self, Event},
+    execute,
+    terminal::{self, Clear, ClearType},
 };
+use hioh::cli::{Args, Mode};
+use hioh::menu::select_session;
+use hioh::patterns::Pattern;
+use hioh::rendering::{phase_label, phase_progress_bar};
+use hioh::session::{START_DELAY_SECONDS, countdown_values, is_quit_key_event, raw_line};
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
-    let mode = match args.mode {
-        Some(m) => m,
-        None => select_mode()?,
+    let selection = match args.mode {
+        Some(mode) => hioh::menu::MenuSelection {
+            mode,
+            cycles: args.cycles,
+            seconds: args.seconds,
+        },
+        None => select_session(args.cycles, args.seconds)?,
     };
-    let pattern = match mode {
-        Mode::Equal => Pattern::equal(args.seconds),
+    let pattern = match selection.mode {
+        Mode::Equal => Pattern::equal(selection.seconds),
         Mode::FourSevenEight => Pattern::four_seven_eight(),
-        Mode::Box => Pattern::box_breath(args.seconds),
+        Mode::Box => Pattern::box_breath(selection.seconds),
     };
 
-    run_session(&pattern, args.cycles, args.tick_ms)
+    let _raw_mode = RawMode::enable()?;
+    if wait_before_start(START_DELAY_SECONDS)? {
+        return Ok(());
+    }
+    run_session(&pattern, selection.cycles, args.tick_ms)
+}
+
+struct RawMode;
+
+impl RawMode {
+    fn enable() -> io::Result<Self> {
+        terminal::enable_raw_mode()?;
+        execute!(io::stdout(), cursor::Hide)?;
+        Ok(Self)
+    }
+}
+
+impl Drop for RawMode {
+    fn drop(&mut self) {
+        let _ = execute!(io::stdout(), cursor::Show);
+        let _ = terminal::disable_raw_mode();
+    }
+}
+
+fn wait_before_start(seconds: u64) -> io::Result<bool> {
+    let mut stdout = io::stdout();
+
+    for remaining in countdown_values(seconds) {
+        execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
+        write!(
+            stdout,
+            "{}",
+            raw_line(format_args!("Starting in {remaining}..."))
+        )?;
+        stdout.flush()?;
+        if sleep_or_quit(Duration::from_secs(1))? {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
@@ -42,30 +89,75 @@ fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
                 let bar = phase_progress_bar(phase.kind(), progress, 32);
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-                writeln!(
+                write!(
                     stdout,
-                    "Mode: {}    Cycle: {}/{}",
-                    pattern.name(),
-                    cycle,
-                    cycles
+                    "{}",
+                    raw_line(format_args!(
+                        "Mode: {}    Cycle: {}/{}",
+                        pattern.name(),
+                        cycle,
+                        cycles
+                    ))
                 )?;
-                writeln!(stdout, "Phase: {}", phase_label(phase.kind()))?;
-                writeln!(stdout, "Time left: {}s", remaining_seconds)?;
-                writeln!(stdout)?;
-                writeln!(stdout, "[{}]", bar)?;
+                write!(
+                    stdout,
+                    "{}",
+                    raw_line(format_args!("Phase: {}", phase_label(phase.kind())))
+                )?;
+                write!(
+                    stdout,
+                    "{}",
+                    raw_line(format_args!("Time left: {remaining_seconds}s"))
+                )?;
+                write!(stdout, "{}", raw_line(""))?;
+                write!(stdout, "{}", raw_line(format_args!("[{bar}]")))?;
                 stdout.flush()?;
+
+                if quit_requested()? {
+                    return Ok(());
+                }
 
                 if elapsed_ms == total_ms {
                     break;
                 }
 
-                thread::sleep(Duration::from_millis(tick_ms));
+                if sleep_or_quit(Duration::from_millis(tick_ms))? {
+                    return Ok(());
+                }
                 elapsed_ms = (elapsed_ms + tick_ms).min(total_ms);
             }
         }
     }
 
     execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-    writeln!(stdout, "Session complete.")?;
+    write!(stdout, "{}", raw_line("Session complete."))?;
     Ok(())
+}
+
+fn sleep_or_quit(duration: Duration) -> io::Result<bool> {
+    let poll_interval = Duration::from_millis(50);
+    let mut slept = Duration::ZERO;
+
+    while slept < duration {
+        if quit_requested()? {
+            return Ok(true);
+        }
+
+        let remaining = duration.saturating_sub(slept);
+        let step = remaining.min(poll_interval);
+        thread::sleep(step);
+        slept += step;
+    }
+
+    Ok(false)
+}
+
+fn quit_requested() -> io::Result<bool> {
+    if event::poll(Duration::ZERO)? {
+        if let Event::Key(key) = event::read()? {
+            return Ok(is_quit_key_event(key));
+        }
+    }
+
+    Ok(false)
 }

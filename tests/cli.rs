@@ -1,5 +1,5 @@
-use hioh::cli::{Args, Mode};
 use clap::Parser;
+use hioh::cli::{Args, Mode};
 
 #[test]
 fn cli_mode_is_none_when_no_args() {

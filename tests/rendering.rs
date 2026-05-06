@@ -39,7 +39,10 @@ fn exhale_is_full_at_start_and_empty_at_end() {
 fn inhale_is_half_filled_at_midpoint() {
     let bar = phase_progress_bar(PhaseKind::Inhale, 0.5, 10);
     let non_space = bar.chars().filter(|&c| c != ' ').count();
-    assert_eq!(non_space, 5, "linear inhale at 0.5 should be half filled, got {non_space}/10 in: {bar}");
+    assert_eq!(
+        non_space, 5,
+        "linear inhale at 0.5 should be half filled, got {non_space}/10 in: {bar}"
+    );
 }
 
 #[test]
