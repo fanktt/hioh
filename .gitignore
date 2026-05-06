@@ -1,1 +1,7 @@
 /target
+
+# Local agent/tooling state
+/.claude/
+/.codex/
+/.entire/
+/.opencode/
