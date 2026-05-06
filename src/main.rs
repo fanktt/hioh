@@ -3,6 +3,7 @@ use std::thread;
 use std::time::Duration;
 
 use ayataka::cli::{Args, Mode};
+use ayataka::menu::select_mode;
 use ayataka::patterns::Pattern;
 use ayataka::rendering::{phase_label, phase_progress_bar};
 use clap::Parser;
@@ -13,7 +14,11 @@ use crossterm::{
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
-    let pattern = match args.mode {
+    let mode = match args.mode {
+        Some(m) => m,
+        None => select_mode()?,
+    };
+    let pattern = match mode {
         Mode::Equal => Pattern::equal(args.seconds),
         Mode::FourSevenEight => Pattern::four_seven_eight(),
         Mode::Box => Pattern::box_breath(args.seconds),

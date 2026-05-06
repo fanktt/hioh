@@ -12,8 +12,8 @@ pub enum Mode {
 #[command(name = "ayataka")]
 #[command(about = "Terminal breathing trainer")]
 pub struct Args {
-    #[arg(value_enum, default_value_t = Mode::Box)]
-    pub mode: Mode,
+    #[arg(value_enum)]
+    pub mode: Option<Mode>,
 
     #[arg(short, long, default_value_t = 3)]
     pub cycles: u32,
