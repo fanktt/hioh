@@ -2,7 +2,6 @@ use crate::patterns::PhaseKind;
 
 const BASE_DENSITY: f64 = 5.0 / 7.0;
 const FULL_DENSITY: f64 = 1.0;
-const EMPTY_DENSITY: f64 = 0.5 / 7.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
@@ -66,6 +65,22 @@ fn braille_char(density: f64, pos: usize, progress: f64) -> char {
     char::from_u32(0x2800 + mask).unwrap_or(' ')
 }
 
+// Fixed-position faint twinkles that live in empty cells.
+// They are the "background stars" of the progress bar.
+fn background_twinkle(pos: f64, progress: f64) -> f64 {
+    // Only ~18% of cells carry a background dot.
+    if hash2d(pos, 99.0) < 0.82 {
+        return 0.0;
+    }
+
+    // Each dot breathes at its own slow, independent frequency.
+    let speed = 0.3 + hash2d(pos, 3.1) * 0.8;
+    let phase = hash2d(pos, 7.7) * std::f64::consts::TAU;
+    let t = progress * speed * 2.0 + phase;
+    let raw = t.sin().max(0.0);
+    raw * 0.15
+}
+
 // Fade factor: 0 at boundaries, 1 at midpoint — keeps edges exact.
 fn organic_fade(progress: f64) -> f64 {
     (progress * (1.0 - progress) * 4.0).clamp(0.0, 1.0)
@@ -90,7 +105,11 @@ fn organic_inhale(progress: f64, total_width: usize) -> String {
                 let density = (1.0 - shimmer + flicker).clamp(0.75, 1.0);
                 braille_char(density, i, progress)
             } else {
-                braille_char(dist.clamp(0.0, 1.0), i, progress)
+                // Partial or empty cell: overlay background stars so they
+                // appear in the tail and edge transition, not just far away.
+                let fill = dist.clamp(0.0, 1.0);
+                let density = fill.max(background_twinkle(pos, progress));
+                braille_char(density, i, progress)
             }
         })
         .collect()
@@ -114,7 +133,10 @@ fn organic_exhale(progress: f64, total_width: usize) -> String {
                 let density = (1.0 - flicker).clamp(0.75, 1.0);
                 braille_char(density, i, progress)
             } else {
-                braille_char(dist.clamp(0.0, 1.0), i, progress)
+                // Partial or empty cell: overlay background stars.
+                let fill = dist.clamp(0.0, 1.0);
+                let density = fill.max(background_twinkle(pos, progress));
+                braille_char(density, i, progress)
             }
         })
         .collect()
@@ -152,22 +174,11 @@ fn hold_full_ripple(progress: f64, total_width: usize) -> String {
         .collect()
 }
 
-fn hold_empty_ripple(progress: f64, total_width: usize) -> String {
-    let wave = hold_wave(progress);
-    let wave2 = hold_wave_slow(progress);
-    let pulse = heartbeat(progress);
-    let center = (total_width as f64 - 1.0) / 2.0;
-    let half_width = total_width as f64 / 2.0;
-
+fn hold_empty_rest(progress: f64, total_width: usize) -> String {
     (0..total_width)
         .map(|i| {
-            let dist = (i as f64 - center).abs() / half_width;
-            let ripple = (wave - dist).max(0.0);
-            let ripple2 = (wave2 - dist * 0.7).max(0.0) * 0.5;
-            let combined = (ripple + ripple2).min(1.0);
-            // Much lower peak: ripple only rises to ~2.5 dots, not base density
-            let peak = EMPTY_DENSITY + 0.2 * combined + pulse * 0.04;
-            braille_char(peak.clamp(0.0, 1.0), i, progress)
+            let pos = i as f64;
+            braille_char(background_twinkle(pos, progress), i, progress)
         })
         .collect()
 }
@@ -182,7 +193,7 @@ pub fn phase_progress_bar(
         PhaseKind::Inhale => organic_inhale(progress, total_width),
         PhaseKind::Exhale => organic_exhale(progress, total_width),
         PhaseKind::HoldFull => hold_full_ripple(progress, total_width),
-        PhaseKind::HoldEmpty => hold_empty_ripple(progress, total_width),
+        PhaseKind::HoldEmpty => hold_empty_rest(progress, total_width),
     };
     if direction == Direction::Backward && matches!(kind, PhaseKind::Inhale | PhaseKind::Exhale) {
         bar.chars().rev().collect()

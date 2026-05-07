@@ -10,12 +10,21 @@ fn phase_labels_are_human_readable() {
 }
 
 #[test]
-fn inhale_is_empty_at_start_and_full_at_end() {
-    let empty = phase_progress_bar(PhaseKind::Inhale, 0.0, 8, Direction::Forward);
-    assert_eq!(empty.chars().count(), 8);
+fn inhale_is_sparse_at_start_and_full_at_end() {
+    // Background stars are always present in empty cells.
+    let sparse = phase_progress_bar(PhaseKind::Inhale, 0.0, 8, Direction::Forward);
+    assert_eq!(sparse.chars().count(), 8);
+    let max_dots: u32 = sparse
+        .chars()
+        .map(|c| {
+            let mask = if c == ' ' { 0 } else { c as u32 - 0x2800 };
+            mask.count_ones()
+        })
+        .max()
+        .unwrap_or(0);
     assert!(
-        empty.chars().all(|c| c == ' '),
-        "inhale at 0.0 should be empty, got: {empty}"
+        max_dots <= 2,
+        "inhale at 0.0 should show sparse background, got max {max_dots} in: {sparse}"
     );
 
     let full = phase_progress_bar(PhaseKind::Inhale, 1.0, 8, Direction::Forward);
@@ -23,25 +32,42 @@ fn inhale_is_empty_at_start_and_full_at_end() {
 }
 
 #[test]
-fn exhale_is_full_at_start_and_empty_at_end() {
+fn exhale_is_full_at_start_and_sparse_at_end() {
     let full = phase_progress_bar(PhaseKind::Exhale, 0.0, 8, Direction::Forward);
     assert_eq!(full, "⣿⣿⣿⣿⣿⣿⣿⣿".to_string());
 
-    let empty = phase_progress_bar(PhaseKind::Exhale, 1.0, 8, Direction::Forward);
-    assert_eq!(empty.chars().count(), 8);
+    // Near the end, a few residual dots remain so the transition into
+    // hold_empty is continuous rather than blank-then-dots.
+    let end = phase_progress_bar(PhaseKind::Exhale, 1.0, 8, Direction::Forward);
+    assert_eq!(end.chars().count(), 8);
+    let max_dots: u32 = end
+        .chars()
+        .map(|c| {
+            let mask = if c == ' ' { 0 } else { c as u32 - 0x2800 };
+            mask.count_ones()
+        })
+        .max()
+        .unwrap_or(0);
     assert!(
-        empty.chars().all(|c| c == ' '),
-        "exhale at 1.0 should be empty, got: {empty}"
+        max_dots <= 2,
+        "exhale at 1.0 should be sparse (<=2 dots), got max {max_dots} in: {end}"
     );
 }
 
 #[test]
 fn inhale_accelerates_so_midpoint_is_less_than_half() {
     let bar = phase_progress_bar(PhaseKind::Inhale, 0.5, 10, Direction::Forward);
-    let non_space = bar.chars().filter(|&c| c != ' ').count();
+    // Count cells with >=5 dots (dense fill). Background stars only have 1–2 dots.
+    let dense_cells = bar
+        .chars()
+        .filter(|&c| {
+            let mask = if c == ' ' { 0 } else { c as u32 - 0x2800 };
+            mask.count_ones() >= 5
+        })
+        .count();
     assert!(
-        non_space < 5,
-        "ease-in inhale at 0.5 should be less than half filled, got {non_space}/10 in: {bar}"
+        dense_cells < 5,
+        "ease-in inhale at 0.5 should have <5 dense cells, got {dense_cells}/10 in: {bar}"
     );
 }
 
@@ -98,7 +124,7 @@ fn hold_empty_is_sparse_at_rest() {
     let max_dots: u32 = bar
         .chars()
         .map(|c| {
-            let mask = c as u32 - 0x2800;
+            let mask = if c == ' ' { 0 } else { c as u32 - 0x2800 };
             mask.count_ones()
         })
         .max()
@@ -132,17 +158,24 @@ fn hold_full_ripple_dips_at_center_on_peak() {
 }
 
 #[test]
-fn hold_empty_ripple_rises_at_center_on_peak() {
-    let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.25, 8, Direction::Forward);
-    let chars: Vec<char> = bar.chars().collect();
-    assert_ne!(
-        chars[3], '⣀',
-        "HoldEmpty peak: center-left should rise above ⣀, got: {bar}"
-    );
-    assert_ne!(
-        chars[4], '⣀',
-        "HoldEmpty peak: center-right should rise above ⣀, got: {bar}"
-    );
+fn hold_empty_stays_sparse_without_center_cluster() {
+    // No ripple, no pulse — just scattered faint twinkles.
+    // At every moment the bar should remain very sparse everywhere.
+    for progress in [0.0, 0.25, 0.5, 0.75, 1.0] {
+        let bar = phase_progress_bar(PhaseKind::HoldEmpty, progress, 16, Direction::Forward);
+        let max_dots: u32 = bar
+            .chars()
+            .map(|c| {
+                let mask = if c == ' ' { 0 } else { c as u32 - 0x2800 };
+                mask.count_ones()
+            })
+            .max()
+            .unwrap_or(0);
+        assert!(
+            max_dots <= 2,
+            "HoldEmpty should stay sparse at {progress}, got max {max_dots} dots in: {bar}"
+        );
+    }
 }
 
 #[test]
