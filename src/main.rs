@@ -244,7 +244,10 @@ fn run_session(
                 stdout.flush()?;
 
                 match session_action_requested()? {
-                    SessionAction::Quit => return Ok(()),
+                    SessionAction::Quit => {
+                        show_elapsed(&mut stdout, start, false)?;
+                        return Ok(());
+                    }
                     SessionAction::ToggleInfinite => infinite = !infinite,
                     SessionAction::TogglePause => {
                         match pause_session(
@@ -255,7 +258,10 @@ fn run_session(
                             &mut infinite,
                             options,
                         )? {
-                            PauseOutcome::Quit => return Ok(()),
+                            PauseOutcome::Quit => {
+                                show_elapsed(&mut stdout, start, false)?;
+                                return Ok(());
+                            }
                             PauseOutcome::Resume => {
                                 restart_from_inhale = true;
                                 break;
@@ -277,7 +283,10 @@ fn run_session(
                 let sleep_ms = sleep_target.saturating_sub(post_render);
                 if sleep_ms > 0 {
                     match sleep_or_session_action(Duration::from_millis(sleep_ms))? {
-                        SessionAction::Quit => return Ok(()),
+                        SessionAction::Quit => {
+                            show_elapsed(&mut stdout, start, false)?;
+                            return Ok(());
+                        }
                         SessionAction::ToggleInfinite => infinite = !infinite,
                         SessionAction::TogglePause => {
                             match pause_session(
@@ -288,7 +297,10 @@ fn run_session(
                                 &mut infinite,
                                 options,
                             )? {
-                                PauseOutcome::Quit => return Ok(()),
+                                PauseOutcome::Quit => {
+                                    show_elapsed(&mut stdout, start, false)?;
+                                    return Ok(());
+                                }
                                 PauseOutcome::Resume => {
                                     restart_from_inhale = true;
                                     break;
@@ -307,6 +319,10 @@ fn run_session(
         cycle += 1;
     }
 
+    show_elapsed(&mut stdout, start, true)
+}
+
+fn show_elapsed(stdout: &mut impl Write, start: Instant, complete: bool) -> io::Result<()> {
     let elapsed = start.elapsed();
     let mins = elapsed.as_secs() / 60;
     let secs = elapsed.as_secs() % 60;
@@ -314,7 +330,8 @@ fn run_session(
     let (_, terminal_height) = terminal::size().unwrap_or((0, 0));
     let top_row = bottom_anchor_row(terminal_height, 2);
     execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, top_row))?;
-    write!(stdout, "{}", raw_line("Session complete."))?;
+    let label = if complete { "Session complete." } else { "Session ended." };
+    write!(stdout, "{}", raw_line(label))?;
     if mins > 0 {
         write!(
             stdout,
