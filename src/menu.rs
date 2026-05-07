@@ -54,12 +54,16 @@ pub struct MenuState {
 }
 
 impl MenuState {
-    pub fn new(cycles: u32, seconds: u64) -> Self {
+    pub fn new(defaults: &MenuSelection) -> Self {
+        let selected_mode = MODES
+            .iter()
+            .position(|(m, _, _, _)| *m == defaults.mode)
+            .unwrap_or(0);
         Self {
-            selected_mode: 0,
+            selected_mode,
             focus: MenuField::Mode,
-            cycles: cycles.max(1),
-            seconds: seconds.max(1),
+            cycles: defaults.cycles.max(1),
+            seconds: defaults.seconds.max(1),
         }
     }
 
@@ -152,9 +156,9 @@ impl MenuState {
     }
 }
 
-pub fn select_session(cycles: u32, seconds: u64) -> io::Result<MenuSelection> {
+pub fn select_session(defaults: &MenuSelection) -> io::Result<MenuSelection> {
     let mut stdout = io::stdout();
-    let mut state = MenuState::new(cycles, seconds);
+    let mut state = MenuState::new(defaults);
 
     terminal::enable_raw_mode()?;
     execute!(stdout, cursor::Hide)?;

@@ -1,9 +1,14 @@
 use hioh::cli::Mode;
-use hioh::menu::{MenuField, MenuState};
+use hioh::menu::{MenuField, MenuSelection, MenuState};
 
 #[test]
 fn menu_starts_with_cli_defaults() {
-    let state = MenuState::new(2, 5);
+    let defaults = MenuSelection {
+        mode: Mode::Box,
+        cycles: 2,
+        seconds: 5,
+    };
+    let state = MenuState::new(&defaults);
 
     assert_eq!(state.mode(), Mode::Box);
     assert_eq!(state.cycles(), 2);
@@ -13,7 +18,12 @@ fn menu_starts_with_cli_defaults() {
 
 #[test]
 fn menu_navigates_fields_for_custom_modes() {
-    let mut state = MenuState::new(1, 4);
+    let defaults = MenuSelection {
+        mode: Mode::Box,
+        cycles: 1,
+        seconds: 4,
+    };
+    let mut state = MenuState::new(&defaults);
 
     assert_eq!(state.focus(), MenuField::Mode);
 
@@ -32,7 +42,12 @@ fn menu_navigates_fields_for_custom_modes() {
 
 #[test]
 fn menu_skips_seconds_for_four_seven_eight() {
-    let mut state = MenuState::new(1, 1);
+    let defaults = MenuSelection {
+        mode: Mode::Box,
+        cycles: 1,
+        seconds: 1,
+    };
+    let mut state = MenuState::new(&defaults);
 
     state.increase();
     state.increase();
@@ -44,7 +59,12 @@ fn menu_skips_seconds_for_four_seven_eight() {
 
 #[test]
 fn menu_does_not_decrement_numeric_options_below_one() {
-    let mut state = MenuState::new(1, 1);
+    let defaults = MenuSelection {
+        mode: Mode::Box,
+        cycles: 1,
+        seconds: 1,
+    };
+    let mut state = MenuState::new(&defaults);
 
     state.next_field();
     state.decrease();
@@ -57,7 +77,12 @@ fn menu_does_not_decrement_numeric_options_below_one() {
 
 #[test]
 fn four_seven_eight_does_not_use_custom_seconds() {
-    let mut state = MenuState::new(3, 4);
+    let defaults = MenuSelection {
+        mode: Mode::Box,
+        cycles: 3,
+        seconds: 4,
+    };
+    let mut state = MenuState::new(&defaults);
 
     state.increase();
     state.increase();
@@ -68,7 +93,12 @@ fn four_seven_eight_does_not_use_custom_seconds() {
 
 #[test]
 fn up_down_move_focus_and_left_right_adjust() {
-    let mut state = MenuState::new(2, 4);
+    let defaults = MenuSelection {
+        mode: Mode::Box,
+        cycles: 2,
+        seconds: 4,
+    };
+    let mut state = MenuState::new(&defaults);
 
     state.next_field();
     assert_eq!(state.focus(), MenuField::Seconds);

@@ -1,9 +1,14 @@
 use crate::patterns::PhaseKind;
 
-const BRAILLE: [char; 8] = [' ', '⣀', '⣄', '⣤', '⣦', '⣶', '⣷', '⣿'];
 const BASE_DENSITY: f64 = 5.0 / 7.0;
 const FULL_DENSITY: f64 = 1.0;
-const EMPTY_DENSITY: f64 = 1.0 / 7.0;
+const EMPTY_DENSITY: f64 = 0.5 / 7.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Forward,
+    Backward,
+}
 
 pub fn phase_label(kind: PhaseKind) -> &'static str {
     match kind {
@@ -14,19 +19,104 @@ pub fn phase_label(kind: PhaseKind) -> &'static str {
     }
 }
 
+fn ease_in(t: f64) -> f64 {
+    t * t
+}
+
 fn ease_out(t: f64) -> f64 {
     1.0 - (1.0 - t) * (1.0 - t)
 }
 
-fn braille_char(density: f64) -> char {
-    let idx = ((density.clamp(0.0, 1.0) * 7.0).round() as usize).min(7);
-    BRAILLE[idx]
+// Deterministic pseudo-random [0, 1] from two floats.
+fn hash2d(x: f64, y: f64) -> f64 {
+    let n = (x * 127.1 + y * 311.7).sin() * 43758.5453123;
+    n.fract().abs()
 }
 
-fn braille_bar(progress: f64, total_width: usize) -> String {
-    let fill = progress.clamp(0.0, 1.0) * total_width as f64;
+// Pick a Braille character with exactly `target_dots` lit, chosen
+// deterministically from (pos, progress) so it shimmers in place.
+fn braille_char(density: f64, pos: usize, progress: f64) -> char {
+    let target = (density.clamp(0.0, 1.0) * 8.0).round() as u32;
+    let target = target.min(8);
+
+    if target == 0 {
+        return ' ';
+    }
+    if target == 8 {
+        return '⣿';
+    }
+
+    // Seed a tiny LCG from position + progress.
+    let seed = (hash2d(progress * 7.3, pos as f64 * 2.7) * 1_000_000_000.0) as u64;
+    let mut rng = seed;
+
+    // Fisher-Yates shuffle of dot indices [0..7].
+    let mut order: [u32; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+    for i in (1..8).rev() {
+        rng = rng.wrapping_mul(1103515245).wrapping_add(12345);
+        let j = (rng % (i as u64 + 1)) as usize;
+        order.swap(i, j);
+    }
+
+    let mut mask: u32 = 0;
+    for dot in order.iter().take(target as usize) {
+        mask |= 1u32 << dot;
+    }
+
+    char::from_u32(0x2800 + mask).unwrap_or(' ')
+}
+
+// Fade factor: 0 at boundaries, 1 at midpoint — keeps edges exact.
+fn organic_fade(progress: f64) -> f64 {
+    (progress * (1.0 - progress) * 4.0).clamp(0.0, 1.0)
+}
+
+fn organic_inhale(progress: f64, total_width: usize) -> String {
+    let t = ease_in(progress);
+    let base_fill = t * total_width as f64;
+    let fade = organic_fade(progress);
+
     (0..total_width)
-        .map(|i| braille_char((fill - i as f64).clamp(0.0, 1.0)))
+        .map(|i| {
+            let pos = i as f64;
+            let wobble = (progress * 6.0 + pos * 0.5).sin() * 0.5 * fade;
+            let jitter = hash2d(progress * 10.0, pos * 2.3) * 0.5 * fade;
+            let edge = base_fill + wobble + jitter;
+            let dist = edge - pos;
+
+            if dist >= 1.0 {
+                let shimmer = hash2d(progress * 5.0 + pos * 0.3, pos * 1.7) * 0.2 * fade;
+                let flicker = hash2d(progress * 3.0, pos * 0.8) * 0.1;
+                let density = (1.0 - shimmer + flicker).clamp(0.75, 1.0);
+                braille_char(density, i, progress)
+            } else {
+                braille_char(dist.clamp(0.0, 1.0), i, progress)
+            }
+        })
+        .collect()
+}
+
+fn organic_exhale(progress: f64, total_width: usize) -> String {
+    let t = ease_out(1.0 - progress);
+    let base_fill = t * total_width as f64;
+    let fade = organic_fade(progress);
+
+    (0..total_width)
+        .map(|i| {
+            let pos = i as f64;
+            let wobble = (progress * 5.0 + pos * 0.4).sin() * 0.5 * fade;
+            let dissolve = hash2d(progress * 12.0, pos * 3.1) * 0.8 * fade;
+            let edge = base_fill + wobble;
+            let dist = edge - pos - dissolve;
+
+            if dist >= 1.0 {
+                let flicker = hash2d(progress * 7.0 + 50.0, pos * 2.1) * 0.15 * fade;
+                let density = (1.0 - flicker).clamp(0.75, 1.0);
+                braille_char(density, i, progress)
+            } else {
+                braille_char(dist.clamp(0.0, 1.0), i, progress)
+            }
+        })
         .collect()
 }
 
@@ -34,37 +124,69 @@ fn hold_wave(progress: f64) -> f64 {
     1.0 - ((progress * 4.0 % 2.0) - 1.0).abs()
 }
 
+fn hold_wave_slow(progress: f64) -> f64 {
+    1.0 - ((progress * 2.0 % 2.0) - 1.0).abs()
+}
+
+fn heartbeat(progress: f64) -> f64 {
+    let beat = (progress * 6.0 % 1.0) * std::f64::consts::TAU;
+    beat.sin().max(0.0).powi(2)
+}
+
 fn hold_full_ripple(progress: f64, total_width: usize) -> String {
     let wave = hold_wave(progress);
+    let wave2 = hold_wave_slow(progress);
+    let pulse = heartbeat(progress);
     let center = (total_width as f64 - 1.0) / 2.0;
     let half_width = total_width as f64 / 2.0;
+
     (0..total_width)
         .map(|i| {
             let dist = (i as f64 - center).abs() / half_width;
             let ripple = (wave - dist).max(0.0);
-            braille_char(FULL_DENSITY - (FULL_DENSITY - BASE_DENSITY) * ripple)
+            let ripple2 = (wave2 - dist * 0.7).max(0.0) * 0.5;
+            let combined = (ripple + ripple2).min(1.0);
+            let density = FULL_DENSITY - (FULL_DENSITY - BASE_DENSITY) * combined - pulse * 0.08;
+            braille_char(density.clamp(0.0, 1.0), i, progress)
         })
         .collect()
 }
 
 fn hold_empty_ripple(progress: f64, total_width: usize) -> String {
     let wave = hold_wave(progress);
+    let wave2 = hold_wave_slow(progress);
+    let pulse = heartbeat(progress);
     let center = (total_width as f64 - 1.0) / 2.0;
     let half_width = total_width as f64 / 2.0;
+
     (0..total_width)
         .map(|i| {
             let dist = (i as f64 - center).abs() / half_width;
             let ripple = (wave - dist).max(0.0);
-            braille_char(EMPTY_DENSITY + (BASE_DENSITY - EMPTY_DENSITY) * ripple)
+            let ripple2 = (wave2 - dist * 0.7).max(0.0) * 0.5;
+            let combined = (ripple + ripple2).min(1.0);
+            // Much lower peak: ripple only rises to ~2.5 dots, not base density
+            let peak = EMPTY_DENSITY + 0.2 * combined + pulse * 0.04;
+            braille_char(peak.clamp(0.0, 1.0), i, progress)
         })
         .collect()
 }
 
-pub fn phase_progress_bar(kind: PhaseKind, progress: f64, total_width: usize) -> String {
-    match kind {
-        PhaseKind::Inhale => braille_bar(progress, total_width),
-        PhaseKind::Exhale => braille_bar(ease_out(1.0 - progress), total_width),
+pub fn phase_progress_bar(
+    kind: PhaseKind,
+    progress: f64,
+    total_width: usize,
+    direction: Direction,
+) -> String {
+    let bar = match kind {
+        PhaseKind::Inhale => organic_inhale(progress, total_width),
+        PhaseKind::Exhale => organic_exhale(progress, total_width),
         PhaseKind::HoldFull => hold_full_ripple(progress, total_width),
         PhaseKind::HoldEmpty => hold_empty_ripple(progress, total_width),
+    };
+    if direction == Direction::Backward && matches!(kind, PhaseKind::Inhale | PhaseKind::Exhale) {
+        bar.chars().rev().collect()
+    } else {
+        bar
     }
 }

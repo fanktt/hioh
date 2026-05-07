@@ -1,5 +1,5 @@
 use hioh::patterns::PhaseKind;
-use hioh::rendering::{phase_label, phase_progress_bar};
+use hioh::rendering::{Direction, phase_label, phase_progress_bar};
 
 #[test]
 fn phase_labels_are_human_readable() {
@@ -11,23 +11,23 @@ fn phase_labels_are_human_readable() {
 
 #[test]
 fn inhale_is_empty_at_start_and_full_at_end() {
-    let empty = phase_progress_bar(PhaseKind::Inhale, 0.0, 8);
+    let empty = phase_progress_bar(PhaseKind::Inhale, 0.0, 8, Direction::Forward);
     assert_eq!(empty.chars().count(), 8);
     assert!(
         empty.chars().all(|c| c == ' '),
         "inhale at 0.0 should be empty, got: {empty}"
     );
 
-    let full = phase_progress_bar(PhaseKind::Inhale, 1.0, 8);
+    let full = phase_progress_bar(PhaseKind::Inhale, 1.0, 8, Direction::Forward);
     assert_eq!(full, "⣿⣿⣿⣿⣿⣿⣿⣿".to_string());
 }
 
 #[test]
 fn exhale_is_full_at_start_and_empty_at_end() {
-    let full = phase_progress_bar(PhaseKind::Exhale, 0.0, 8);
+    let full = phase_progress_bar(PhaseKind::Exhale, 0.0, 8, Direction::Forward);
     assert_eq!(full, "⣿⣿⣿⣿⣿⣿⣿⣿".to_string());
 
-    let empty = phase_progress_bar(PhaseKind::Exhale, 1.0, 8);
+    let empty = phase_progress_bar(PhaseKind::Exhale, 1.0, 8, Direction::Forward);
     assert_eq!(empty.chars().count(), 8);
     assert!(
         empty.chars().all(|c| c == ' '),
@@ -36,18 +36,18 @@ fn exhale_is_full_at_start_and_empty_at_end() {
 }
 
 #[test]
-fn inhale_is_half_filled_at_midpoint() {
-    let bar = phase_progress_bar(PhaseKind::Inhale, 0.5, 10);
+fn inhale_accelerates_so_midpoint_is_less_than_half() {
+    let bar = phase_progress_bar(PhaseKind::Inhale, 0.5, 10, Direction::Forward);
     let non_space = bar.chars().filter(|&c| c != ' ').count();
-    assert_eq!(
-        non_space, 5,
-        "linear inhale at 0.5 should be half filled, got {non_space}/10 in: {bar}"
+    assert!(
+        non_space < 5,
+        "ease-in inhale at 0.5 should be less than half filled, got {non_space}/10 in: {bar}"
     );
 }
 
 #[test]
 fn exhale_easing_is_fast_at_start() {
-    let bar = phase_progress_bar(PhaseKind::Exhale, 0.5, 10);
+    let bar = phase_progress_bar(PhaseKind::Exhale, 0.5, 10, Direction::Forward);
     let non_space = bar.chars().filter(|&c| c != ' ').count();
     assert!(
         non_space > 5,
@@ -72,7 +72,7 @@ fn bar_length_always_equals_total_width() {
             (PhaseKind::HoldEmpty, 0.25),
             (PhaseKind::HoldEmpty, 0.5),
         ] {
-            let bar = phase_progress_bar(kind, progress, width);
+            let bar = phase_progress_bar(kind, progress, width, Direction::Forward);
             assert_eq!(
                 bar.chars().count(),
                 width,
@@ -84,7 +84,7 @@ fn bar_length_always_equals_total_width() {
 
 #[test]
 fn hold_full_is_dense_at_rest() {
-    let bar = phase_progress_bar(PhaseKind::HoldFull, 0.0, 8);
+    let bar = phase_progress_bar(PhaseKind::HoldFull, 0.0, 8, Direction::Forward);
     assert!(
         bar.chars().all(|c| c == '⣿'),
         "HoldFull at rest should be all ⣿, got: {bar}"
@@ -93,16 +93,25 @@ fn hold_full_is_dense_at_rest() {
 
 #[test]
 fn hold_empty_is_sparse_at_rest() {
-    let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.0, 8);
+    let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.0, 8, Direction::Forward);
+    // Each cell should have 0–2 dots lit (low density).
+    let max_dots: u32 = bar
+        .chars()
+        .map(|c| {
+            let mask = c as u32 - 0x2800;
+            mask.count_ones()
+        })
+        .max()
+        .unwrap_or(0);
     assert!(
-        bar.chars().all(|c| c == '⣀'),
-        "HoldEmpty at rest should be all ⣀, got: {bar}"
+        max_dots <= 2,
+        "HoldEmpty at rest should be sparse (<=2 dots), got max {max_dots} in: {bar}"
     );
 }
 
 #[test]
 fn hold_full_ripple_dips_at_center_on_peak() {
-    let bar = phase_progress_bar(PhaseKind::HoldFull, 0.25, 8);
+    let bar = phase_progress_bar(PhaseKind::HoldFull, 0.25, 8, Direction::Forward);
     let chars: Vec<char> = bar.chars().collect();
     assert_eq!(
         chars[0], '⣿',
@@ -124,7 +133,7 @@ fn hold_full_ripple_dips_at_center_on_peak() {
 
 #[test]
 fn hold_empty_ripple_rises_at_center_on_peak() {
-    let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.25, 8);
+    let bar = phase_progress_bar(PhaseKind::HoldEmpty, 0.25, 8, Direction::Forward);
     let chars: Vec<char> = bar.chars().collect();
     assert_ne!(
         chars[3], '⣀',
@@ -133,5 +142,34 @@ fn hold_empty_ripple_rises_at_center_on_peak() {
     assert_ne!(
         chars[4], '⣀',
         "HoldEmpty peak: center-right should rise above ⣀, got: {bar}"
+    );
+}
+
+#[test]
+fn backward_reverses_inhale_and_exhale() {
+    let forward = phase_progress_bar(PhaseKind::Inhale, 0.5, 10, Direction::Forward);
+    let backward = phase_progress_bar(PhaseKind::Inhale, 0.5, 10, Direction::Backward);
+    assert_eq!(
+        forward.chars().rev().collect::<String>(),
+        backward,
+        "backward inhale should be reverse of forward"
+    );
+
+    let forward_ex = phase_progress_bar(PhaseKind::Exhale, 0.5, 10, Direction::Forward);
+    let backward_ex = phase_progress_bar(PhaseKind::Exhale, 0.5, 10, Direction::Backward);
+    assert_eq!(
+        forward_ex.chars().rev().collect::<String>(),
+        backward_ex,
+        "backward exhale should be reverse of forward"
+    );
+}
+
+#[test]
+fn backward_holds_are_symmetric() {
+    let forward_full = phase_progress_bar(PhaseKind::HoldFull, 0.25, 8, Direction::Forward);
+    let backward_full = phase_progress_bar(PhaseKind::HoldFull, 0.25, 8, Direction::Backward);
+    assert_eq!(
+        forward_full, backward_full,
+        "hold phases are symmetric; direction should not matter"
     );
 }

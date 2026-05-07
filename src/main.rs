@@ -10,24 +10,35 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 use hioh::cli::{Args, Mode};
-use hioh::menu::select_session;
+use hioh::menu::{MenuSelection, select_session};
 use hioh::patterns::Pattern;
-use hioh::rendering::{phase_label, phase_progress_bar};
+use hioh::persistence;
+use hioh::rendering::{Direction, phase_label, phase_progress_bar};
 use hioh::session::{START_DELAY_SECONDS, countdown_values, is_quit_key_event, raw_line};
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
     let selection = match args.mode {
-        Some(mode) => hioh::menu::MenuSelection {
+        Some(mode) => MenuSelection {
             mode,
             cycles: args.cycles,
             seconds: args.seconds,
         },
-        None => match select_session(args.cycles, args.seconds) {
-            Ok(s) => s,
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(()),
-            Err(e) => return Err(e),
-        },
+        None => {
+            let defaults = persistence::load().unwrap_or(MenuSelection {
+                mode: Mode::Box,
+                cycles: args.cycles,
+                seconds: args.seconds,
+            });
+            match select_session(&defaults) {
+                Ok(s) => {
+                    let _ = persistence::save(&s);
+                    s
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(()),
+                Err(e) => return Err(e),
+            }
+        }
     };
     let pattern = match selection.mode {
         Mode::Equal => Pattern::equal(selection.seconds),
@@ -35,11 +46,12 @@ fn main() -> io::Result<()> {
         Mode::Box => Pattern::box_breath(selection.seconds),
     };
 
+    let direction = random_direction();
     let _raw_mode = RawMode::enable()?;
     if wait_before_start(START_DELAY_SECONDS)? {
         return Ok(());
     }
-    run_session(&pattern, selection.cycles, args.tick_ms)
+    run_session(&pattern, selection.cycles, args.tick_ms, direction)
 }
 
 struct RawMode;
@@ -78,7 +90,24 @@ fn wait_before_start(seconds: u64) -> io::Result<bool> {
     Ok(false)
 }
 
-fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
+fn random_direction() -> Direction {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    if nanos % 2 == 0 {
+        Direction::Forward
+    } else {
+        Direction::Backward
+    }
+}
+
+fn run_session(
+    pattern: &Pattern,
+    cycles: u32,
+    tick_ms: u64,
+    direction: Direction,
+) -> io::Result<()> {
     let tick_ms = tick_ms.max(50);
     let mut stdout = io::stdout();
 
@@ -90,7 +119,7 @@ fn run_session(pattern: &Pattern, cycles: u32, tick_ms: u64) -> io::Result<()> {
             while elapsed_ms <= total_ms {
                 let remaining_seconds = (total_ms.saturating_sub(elapsed_ms) + 999) / 1_000;
                 let progress = elapsed_ms as f64 / total_ms as f64;
-                let bar = phase_progress_bar(phase.kind(), progress, 32);
+                let bar = phase_progress_bar(phase.kind(), progress, 32, direction);
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
                 write!(
