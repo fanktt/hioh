@@ -219,7 +219,7 @@ fn draw(stdout: &mut impl Write, state: &MenuState) -> io::Result<()> {
     // Header
     line(stdout, "", dim)?;
     line(stdout, "h i o h", accent)?;
-    line(stdout, "terminal breathing trainer", dim)?;
+    line(stdout, "breathing in terminal", dim)?;
     line(stdout, "", dim)?;
 
     // Mode
