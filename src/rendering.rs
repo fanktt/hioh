@@ -32,6 +32,7 @@ fn hash2d(x: f64, y: f64) -> f64 {
     n.fract().abs()
 }
 
+
 // Pick a Braille character with exactly `target_dots` lit, chosen
 // deterministically from (pos, progress) so it shimmers in place.
 fn braille_char(density: f64, pos: usize, progress: f64) -> char {
@@ -69,7 +70,7 @@ fn braille_char(density: f64, pos: usize, progress: f64) -> char {
 // They are the "background stars" of the progress bar.
 fn background_twinkle(pos: f64, progress: f64) -> f64 {
     // Only ~18% of cells carry a background dot.
-    if hash2d(pos, 99.0) < 0.82 {
+    if hash2d(pos, 99.0) < 0.36 {
         return 0.0;
     }
 
@@ -79,6 +80,10 @@ fn background_twinkle(pos: f64, progress: f64) -> f64 {
     let t = progress * speed * 2.0 + phase;
     let raw = t.sin().max(0.0);
     raw * 0.15
+}
+
+fn slow_progress(progress: f64, steps: u32) -> f64 {
+    (progress * steps as f64).floor() / steps as f64
 }
 
 // Fade factor: 0 at boundaries, 1 at midpoint — keeps edges exact.
@@ -94,22 +99,23 @@ fn organic_inhale(progress: f64, total_width: usize) -> String {
     (0..total_width)
         .map(|i| {
             let pos = i as f64;
-            let wobble = (progress * 6.0 + pos * 0.5).sin() * 0.5 * fade;
-            let jitter = hash2d(progress * 10.0, pos * 2.3) * 0.5 * fade;
+            let sp = slow_progress(progress, 3);
+            let wobble = (progress * 0.5 + pos * 0.5).sin() * 0.5 * fade;
+            let jitter = hash2d(sp, pos * 2.3) * 0.5 * fade;
             let edge = base_fill + wobble + jitter;
             let dist = edge - pos;
 
             if dist >= 1.0 {
-                let shimmer = hash2d(progress * 5.0 + pos * 0.3, pos * 1.7) * 0.2 * fade;
-                let flicker = hash2d(progress * 3.0, pos * 0.8) * 0.1;
+                let shimmer = hash2d(sp + pos * 0.3, pos * 1.7) * 0.2 * fade;
+                let flicker = hash2d(sp * 0.5, pos * 0.8) * 0.1;
                 let density = (1.0 - shimmer + flicker).clamp(0.75, 1.0);
-                braille_char(density, i, progress)
+                braille_char(density, i, sp)
             } else {
                 // Partial or empty cell: overlay background stars so they
                 // appear in the tail and edge transition, not just far away.
                 let fill = dist.clamp(0.0, 1.0);
-                let density = fill.max(background_twinkle(pos, progress));
-                braille_char(density, i, progress)
+                let density = fill.max(background_twinkle(pos, sp));
+                braille_char(density, i, sp)
             }
         })
         .collect()
@@ -123,39 +129,41 @@ fn organic_exhale(progress: f64, total_width: usize) -> String {
     (0..total_width)
         .map(|i| {
             let pos = i as f64;
-            let wobble = (progress * 5.0 + pos * 0.4).sin() * 0.5 * fade;
-            let dissolve = hash2d(progress * 12.0, pos * 3.1) * 0.8 * fade;
+            let sp = slow_progress(progress, 3);
+            let wobble = (progress * 0.5 + pos * 0.4).sin() * 0.5 * fade;
+            let dissolve = hash2d(sp, pos * 3.1) * 0.8 * fade;
             let edge = base_fill + wobble;
             let dist = edge - pos - dissolve;
 
             if dist >= 1.0 {
-                let flicker = hash2d(progress * 7.0 + 50.0, pos * 2.1) * 0.15 * fade;
+                let flicker = hash2d(sp + 50.0, pos * 2.1) * 0.15 * fade;
                 let density = (1.0 - flicker).clamp(0.75, 1.0);
-                braille_char(density, i, progress)
+                braille_char(density, i, sp)
             } else {
                 // Partial or empty cell: overlay background stars.
                 let fill = dist.clamp(0.0, 1.0);
-                let density = fill.max(background_twinkle(pos, progress));
-                braille_char(density, i, progress)
+                let density = fill.max(background_twinkle(pos, sp));
+                braille_char(density, i, sp)
             }
         })
         .collect()
 }
 
 fn hold_wave(progress: f64) -> f64 {
-    1.0 - ((progress * 4.0 % 2.0) - 1.0).abs()
+    1.0 - ((progress * 1.5 % 2.0) - 1.0).abs()
 }
 
 fn hold_wave_slow(progress: f64) -> f64 {
-    1.0 - ((progress * 2.0 % 2.0) - 1.0).abs()
+    1.0 - ((progress * 0.8 % 2.0) - 1.0).abs()
 }
 
 fn heartbeat(progress: f64) -> f64 {
-    let beat = (progress * 6.0 % 1.0) * std::f64::consts::TAU;
+    let beat = (progress * 2.0 % 1.0) * std::f64::consts::TAU;
     beat.sin().max(0.0).powi(2)
 }
 
 fn hold_full_ripple(progress: f64, total_width: usize) -> String {
+    let sp = slow_progress(progress, 3);
     let wave = hold_wave(progress);
     let wave2 = hold_wave_slow(progress);
     let pulse = heartbeat(progress);
@@ -169,16 +177,17 @@ fn hold_full_ripple(progress: f64, total_width: usize) -> String {
             let ripple2 = (wave2 - dist * 0.7).max(0.0) * 0.5;
             let combined = (ripple + ripple2).min(1.0);
             let density = FULL_DENSITY - (FULL_DENSITY - BASE_DENSITY) * combined - pulse * 0.08;
-            braille_char(density.clamp(0.0, 1.0), i, progress)
+            braille_char(density.clamp(0.0, 1.0), i, sp)
         })
         .collect()
 }
 
 fn hold_empty_rest(progress: f64, total_width: usize) -> String {
+    let sp = slow_progress(progress, 3);
     (0..total_width)
         .map(|i| {
             let pos = i as f64;
-            braille_char(background_twinkle(pos, progress), i, progress)
+            braille_char(background_twinkle(pos, sp), i, sp)
         })
         .collect()
 }

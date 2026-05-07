@@ -15,7 +15,7 @@ use hioh::menu::{MenuSelection, select_session};
 use hioh::patterns::Pattern;
 use hioh::persistence;
 use hioh::rendering::{Direction, phase_label, phase_progress_bar};
-use hioh::session::{START_DELAY_SECONDS, countdown_values, is_quit_key_event, raw_line};
+use hioh::session::{START_DELAY_SECONDS, is_quit_key_event, raw_line};
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
@@ -49,7 +49,7 @@ fn main() -> io::Result<()> {
 
     let direction = random_direction();
     let _raw_mode = RawMode::enable()?;
-    if wait_before_start(START_DELAY_SECONDS)? {
+    if wait_before_start(START_DELAY_SECONDS, &pattern)? {
         return Ok(());
     }
     run_session(&pattern, selection.cycles, args.tick_ms, direction)
@@ -72,16 +72,26 @@ impl Drop for RawMode {
     }
 }
 
-fn wait_before_start(seconds: u64) -> io::Result<bool> {
+fn wait_before_start(seconds: u64, pattern: &Pattern) -> io::Result<bool> {
     let mut stdout = io::stdout();
 
-    for remaining in countdown_values(seconds) {
+    let preview: String = pattern
+        .phases()
+        .iter()
+        .map(|p| format!("{}({})", phase_label(p.kind()), p.seconds()))
+        .collect::<Vec<_>>()
+        .join(" - ");
+
+    for remaining in (1..=seconds).rev() {
         execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
+        execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+        write!(stdout, "{}", raw_line(format_args!("{preview}")))?;
         write!(
             stdout,
             "{}",
             raw_line(format_args!("Starting in {remaining}..."))
         )?;
+        execute!(stdout, ResetColor)?;
         stdout.flush()?;
         if sleep_or_quit(Duration::from_secs(1))? {
             return Ok(true);
@@ -115,18 +125,11 @@ fn run_session(
     let start = Instant::now();
 
     for cycle in 1..=cycles {
-        for (phase_idx, phase) in phases.iter().enumerate() {
+        for phase in phases.iter() {
             let total_ms = phase.seconds() * 1_000;
             let phase_start = Instant::now();
             let mut elapsed_ms = 0;
 
-            let next_label = if phase_idx + 1 < phases.len() {
-                phase_label(phases[phase_idx + 1].kind())
-            } else if cycle < cycles {
-                phase_label(phases[0].kind())
-            } else {
-                "Done"
-            };
 
             while elapsed_ms <= total_ms {
                 elapsed_ms = phase_start.elapsed().as_millis() as u64;
@@ -135,42 +138,30 @@ fn run_session(
                 let progress = (elapsed_ms as f64 / total_ms as f64).clamp(0.0, 1.0);
                 let bar = phase_progress_bar(phase.kind(), progress, 32, direction);
 
-                execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-                write!(
-                    stdout,
-                    "{}",
-                    raw_line(format_args!(
-                        "Mode: {}    Cycle: {}/{}",
-                        pattern.name(),
-                        cycle,
-                        cycles
-                    ))
-                )?;
-                write!(
-                    stdout,
-                    "{}",
-                    raw_line(format_args!("Phase: {}", phase_label(phase.kind())))
-                )?;
-                write!(
-                    stdout,
-                    "{}",
-                    raw_line(format_args!("Time left: {remaining_seconds}s"))
-                )?;
-
-                // Gentle cyan pulse during the final half-second.
-                let next_color = if remaining_ms > 500 {
-                    Color::DarkGrey
-                } else {
-                    let fade_in = (500.0 - remaining_ms as f64) / 500.0;
-                    let glow = (fade_in * std::f64::consts::PI).sin();
+                // Flash the phase label for the first 600ms of a new phase.
+                let phase_color = if elapsed_ms < 600 {
+                    let t = elapsed_ms as f64 / 600.0;
+                    let glow = (t * std::f64::consts::PI).sin();
                     if glow > 0.3 {
-                        Color::Cyan
+                        Color::White
                     } else {
                         Color::DarkGrey
                     }
+                } else {
+                    Color::DarkGrey
                 };
-                execute!(stdout, SetForegroundColor(next_color),)?;
-                write!(stdout, "{}", raw_line(format_args!("Next:  {next_label}")),)?;
+
+                execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
+                execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+                write!(
+                    stdout,
+                    "[Mode: {}] [Phase: ",
+                    pattern.name()
+                )?;
+                execute!(stdout, SetForegroundColor(phase_color))?;
+                write!(stdout, "{}", phase_label(phase.kind()))?;
+                execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+                write!(stdout, "{}", raw_line(format_args!(" for {remaining_seconds}s] [Cycle: {}/{}]", cycle, cycles)))?;
                 execute!(stdout, ResetColor)?;
                 write!(stdout, "{}", raw_line(""))?;
                 write!(stdout, "{}", raw_line(format_args!("[{bar}]")))?;
