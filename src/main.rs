@@ -1,12 +1,13 @@
 use std::io::{self, Write};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use crossterm::{
     cursor,
     event::{self, Event},
     execute,
+    style::{Color, ResetColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
 };
 use hioh::cli::{Args, Mode};
@@ -25,7 +26,7 @@ fn main() -> io::Result<()> {
             seconds: args.seconds,
         },
         None => {
-            let defaults = persistence::load().unwrap_or(MenuSelection {
+            let defaults = persistence::load(Mode::Box).unwrap_or(MenuSelection {
                 mode: Mode::Box,
                 cycles: args.cycles,
                 seconds: args.seconds,
@@ -110,11 +111,21 @@ fn run_session(
 ) -> io::Result<()> {
     let tick_ms = tick_ms.max(50);
     let mut stdout = io::stdout();
+    let phases = pattern.phases();
+    let start = Instant::now();
 
     for cycle in 1..=cycles {
-        for phase in pattern.phases() {
+        for (phase_idx, phase) in phases.iter().enumerate() {
             let total_ms = phase.seconds() * 1_000;
             let mut elapsed_ms = 0;
+
+            let next_label = if phase_idx + 1 < phases.len() {
+                phase_label(phases[phase_idx + 1].kind())
+            } else if cycle < cycles {
+                phase_label(phases[0].kind())
+            } else {
+                "Done"
+            };
 
             while elapsed_ms <= total_ms {
                 let remaining_seconds = (total_ms.saturating_sub(elapsed_ms) + 999) / 1_000;
@@ -142,6 +153,9 @@ fn run_session(
                     "{}",
                     raw_line(format_args!("Time left: {remaining_seconds}s"))
                 )?;
+                execute!(stdout, SetForegroundColor(Color::DarkGrey),)?;
+                write!(stdout, "{}", raw_line(format_args!("Next:  {next_label}")),)?;
+                execute!(stdout, ResetColor)?;
                 write!(stdout, "{}", raw_line(""))?;
                 write!(stdout, "{}", raw_line(format_args!("[{bar}]")))?;
                 stdout.flush()?;
@@ -162,8 +176,21 @@ fn run_session(
         }
     }
 
+    let elapsed = start.elapsed();
+    let mins = elapsed.as_secs() / 60;
+    let secs = elapsed.as_secs() % 60;
+
     execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
     write!(stdout, "{}", raw_line("Session complete."))?;
+    if mins > 0 {
+        write!(
+            stdout,
+            "{}",
+            raw_line(format_args!("Total time: {mins}m {secs}s"))
+        )?;
+    } else {
+        write!(stdout, "{}", raw_line(format_args!("Total time: {secs}s")))?;
+    }
     Ok(())
 }
 
