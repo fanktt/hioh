@@ -19,3 +19,11 @@ pub fn is_quit_key_event(key: KeyEvent) -> bool {
 pub fn raw_line(text: impl std::fmt::Display) -> String {
     format!("{text}\r\n")
 }
+
+pub fn bottom_anchor_row(terminal_height: u16, block_height: u16) -> u16 {
+    terminal_height.saturating_sub(block_height)
+}
+
+pub fn countdown_anchor_row(terminal_height: u16) -> u16 {
+    bottom_anchor_row(terminal_height, 2)
+}

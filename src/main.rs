@@ -17,7 +17,9 @@ use hioh::persistence;
 use hioh::rendering::{
     Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
 };
-use hioh::session::{START_DELAY_SECONDS, is_quit_key_event, raw_line};
+use hioh::session::{
+    START_DELAY_SECONDS, bottom_anchor_row, countdown_anchor_row, is_quit_key_event, raw_line,
+};
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
@@ -116,7 +118,9 @@ fn wait_before_start(seconds: u64, pattern: &Pattern, options: RenderOptions) ->
         .join(" - ");
 
     for remaining in (1..=seconds).rev() {
-        execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
+        let (_, terminal_height) = terminal::size().unwrap_or((0, 0));
+        let top_row = countdown_anchor_row(terminal_height);
+        execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, top_row))?;
         if options.colors_enabled {
             execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
         }
@@ -204,7 +208,9 @@ fn run_session(
                     Color::DarkGrey
                 };
 
-                execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
+                let (_, terminal_height) = terminal::size().unwrap_or((0, 0));
+                let top_row = bottom_anchor_row(terminal_height, 3);
+                execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, top_row))?;
                 if options.colors_enabled {
                     execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
                 }
@@ -256,7 +262,9 @@ fn run_session(
     let mins = elapsed.as_secs() / 60;
     let secs = elapsed.as_secs() % 60;
 
-    execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
+    let (_, terminal_height) = terminal::size().unwrap_or((0, 0));
+    let top_row = bottom_anchor_row(terminal_height, 2);
+    execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, top_row))?;
     write!(stdout, "{}", raw_line("Session complete."))?;
     if mins > 0 {
         write!(
