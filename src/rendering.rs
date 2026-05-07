@@ -18,6 +18,15 @@ pub fn phase_label(kind: PhaseKind) -> &'static str {
     }
 }
 
+pub fn phase_accessible_label(kind: PhaseKind) -> &'static str {
+    match kind {
+        PhaseKind::Inhale => "Inhale",
+        PhaseKind::HoldFull => "Hold after inhale",
+        PhaseKind::Exhale => "Exhale",
+        PhaseKind::HoldEmpty => "Hold after exhale",
+    }
+}
+
 fn ease_in(t: f64) -> f64 {
     t * t
 }
@@ -203,6 +212,33 @@ pub fn phase_progress_bar(
         PhaseKind::HoldFull => hold_full_ripple(progress, total_width),
         PhaseKind::HoldEmpty => hold_empty_rest(progress, total_width),
     };
+    if direction == Direction::Backward && matches!(kind, PhaseKind::Inhale | PhaseKind::Exhale) {
+        bar.chars().rev().collect()
+    } else {
+        bar
+    }
+}
+
+pub fn phase_plain_progress_bar(
+    kind: PhaseKind,
+    progress: f64,
+    total_width: usize,
+    direction: Direction,
+) -> String {
+    let fill = match kind {
+        PhaseKind::Inhale => progress,
+        PhaseKind::Exhale => 1.0 - progress,
+        PhaseKind::HoldFull => 1.0,
+        PhaseKind::HoldEmpty => 0.0,
+    };
+    let filled = (fill.clamp(0.0, 1.0) * total_width as f64).round() as usize;
+    let filled = filled.min(total_width);
+    let bar = format!(
+        "{}{}",
+        "#".repeat(filled),
+        "-".repeat(total_width.saturating_sub(filled))
+    );
+
     if direction == Direction::Backward && matches!(kind, PhaseKind::Inhale | PhaseKind::Exhale) {
         bar.chars().rev().collect()
     } else {

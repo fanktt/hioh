@@ -1,0 +1,75 @@
+# hioh
+
+`hioh` is a terminal breathing trainer with interactive and direct CLI modes.
+
+## Usage
+
+Open the interactive menu:
+
+```bash
+cargo run
+```
+
+Run a mode directly:
+
+```bash
+cargo run -- box
+cargo run -- 478 --cycles 2
+cargo run -- equal --seconds 5
+```
+
+Useful development smoke test:
+
+```bash
+cargo run -- box --cycles 1 --seconds 1 --tick-ms 50
+```
+
+## Modes
+
+- `box`: inhale, hold, exhale, hold with equal phase duration.
+- `equal`: inhale and exhale with equal duration.
+- `478`: inhale for 4 seconds, hold for 7 seconds, exhale for 8 seconds.
+
+## Accessibility
+
+For screen readers, low-motion use, plain terminals, or terminals that do not render Braille well, use `--plain`:
+
+```bash
+cargo run -- box --plain --cycles 3 --seconds 4
+```
+
+Plain mode uses ASCII progress bars, explicit hold labels, and slower updates. For example, holds are announced as `Hold after inhale` and `Hold after exhale` instead of both being displayed as `Hold`.
+
+Disable terminal colors with `--no-color`:
+
+```bash
+cargo run -- equal --plain --no-color --seconds 5
+```
+
+`hioh` also respects the standard `NO_COLOR` environment variable:
+
+```bash
+NO_COLOR=1 cargo run -- 478 --plain --cycles 2
+```
+
+Ring the terminal bell at each phase change with `--bell`:
+
+```bash
+cargo run -- box --plain --bell --cycles 1 --seconds 4
+```
+
+Recommended accessible command:
+
+```bash
+cargo run -- box --plain --no-color --cycles 3 --seconds 4
+```
+
+## Development
+
+Run the full verification suite before finishing changes:
+
+```bash
+cargo fmt --check
+cargo test
+cargo clippy --all-targets -- -D warnings
+```

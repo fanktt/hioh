@@ -14,11 +14,14 @@ use hioh::cli::{Args, Mode};
 use hioh::menu::{MenuSelection, select_session};
 use hioh::patterns::Pattern;
 use hioh::persistence;
-use hioh::rendering::{Direction, phase_label, phase_progress_bar};
+use hioh::rendering::{
+    Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
+};
 use hioh::session::{START_DELAY_SECONDS, is_quit_key_event, raw_line};
 
 fn main() -> io::Result<()> {
     let args = Args::parse();
+    let colors_enabled = !args.no_color && std::env::var_os("NO_COLOR").is_none() && !args.plain;
     let selection = match args.mode {
         Some(mode) => MenuSelection {
             mode,
@@ -31,7 +34,7 @@ fn main() -> io::Result<()> {
                 cycles: 3,
                 seconds: 4,
             });
-            match select_session(&defaults) {
+            match select_session(&defaults, colors_enabled) {
                 Ok(s) => {
                     if let Err(err) = persistence::save(&s) {
                         eprintln!("warning: failed to save defaults: {err}");
@@ -51,10 +54,28 @@ fn main() -> io::Result<()> {
 
     let direction = random_direction();
     let _raw_mode = RawMode::enable()?;
-    if wait_before_start(START_DELAY_SECONDS, &pattern)? {
+    let render_options = RenderOptions {
+        plain: args.plain,
+        colors_enabled,
+        bell: args.bell,
+    };
+    if wait_before_start(START_DELAY_SECONDS, &pattern, render_options)? {
         return Ok(());
     }
-    run_session(&pattern, selection.cycles, args.tick_ms, direction)
+    run_session(
+        &pattern,
+        selection.cycles,
+        args.tick_ms,
+        direction,
+        render_options,
+    )
+}
+
+#[derive(Debug, Clone, Copy)]
+struct RenderOptions {
+    plain: bool,
+    colors_enabled: bool,
+    bell: bool,
 }
 
 struct RawMode;
@@ -77,26 +98,37 @@ impl Drop for RawMode {
     }
 }
 
-fn wait_before_start(seconds: u64, pattern: &Pattern) -> io::Result<bool> {
+fn wait_before_start(seconds: u64, pattern: &Pattern, options: RenderOptions) -> io::Result<bool> {
     let mut stdout = io::stdout();
 
     let preview: String = pattern
         .phases()
         .iter()
-        .map(|p| format!("{}({})", phase_label(p.kind()), p.seconds()))
+        .map(|p| {
+            let label = if options.plain {
+                phase_accessible_label(p.kind())
+            } else {
+                phase_label(p.kind())
+            };
+            format!("{}({})", label, p.seconds())
+        })
         .collect::<Vec<_>>()
         .join(" - ");
 
     for remaining in (1..=seconds).rev() {
         execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-        execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+        if options.colors_enabled {
+            execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+        }
         write!(stdout, "{}", raw_line(format_args!("{preview}")))?;
         write!(
             stdout,
             "{}",
             raw_line(format_args!("Starting in {remaining}..."))
         )?;
-        execute!(stdout, ResetColor)?;
+        if options.colors_enabled {
+            execute!(stdout, ResetColor)?;
+        }
         stdout.flush()?;
         if sleep_or_quit(Duration::from_secs(1))? {
             return Ok(true);
@@ -111,7 +143,7 @@ fn random_direction() -> Direction {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    if nanos % 2 == 0 {
+    if nanos.is_multiple_of(2) {
         Direction::Forward
     } else {
         Direction::Backward
@@ -123,14 +155,22 @@ fn run_session(
     cycles: u32,
     tick_ms: u64,
     direction: Direction,
+    options: RenderOptions,
 ) -> io::Result<()> {
-    let tick_ms = tick_ms.max(50);
+    let tick_ms = if options.plain {
+        tick_ms.max(1_000)
+    } else {
+        tick_ms.max(50)
+    };
     let mut stdout = io::stdout();
     let phases = pattern.phases();
     let start = Instant::now();
 
     for cycle in 1..=cycles {
         for phase in phases.iter() {
+            if options.bell {
+                write!(stdout, "\x07")?;
+            }
             let total_ms = phase.seconds() * 1_000;
             let phase_start = Instant::now();
             let mut elapsed_ms = 0;
@@ -138,9 +178,18 @@ fn run_session(
             while elapsed_ms <= total_ms {
                 elapsed_ms = phase_start.elapsed().as_millis() as u64;
                 let remaining_ms = total_ms.saturating_sub(elapsed_ms);
-                let remaining_seconds = (remaining_ms + 999) / 1_000;
+                let remaining_seconds = remaining_ms.div_ceil(1_000);
                 let progress = (elapsed_ms as f64 / total_ms as f64).clamp(0.0, 1.0);
-                let bar = phase_progress_bar(phase.kind(), progress, 32, direction);
+                let bar = if options.plain {
+                    phase_plain_progress_bar(phase.kind(), progress, 32, direction)
+                } else {
+                    phase_progress_bar(phase.kind(), progress, 32, direction)
+                };
+                let label = if options.plain {
+                    phase_accessible_label(phase.kind())
+                } else {
+                    phase_label(phase.kind())
+                };
 
                 // Flash the phase label for the first 600ms of a new phase.
                 let phase_color = if elapsed_ms < 600 {
@@ -156,11 +205,17 @@ fn run_session(
                 };
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-                execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+                if options.colors_enabled {
+                    execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+                }
                 write!(stdout, "[Mode: {}] [Phase: ", pattern.name())?;
-                execute!(stdout, SetForegroundColor(phase_color))?;
-                write!(stdout, "{}", phase_label(phase.kind()))?;
-                execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+                if options.colors_enabled {
+                    execute!(stdout, SetForegroundColor(phase_color))?;
+                }
+                write!(stdout, "{label}")?;
+                if options.colors_enabled {
+                    execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+                }
                 write!(
                     stdout,
                     "{}",
@@ -169,7 +224,9 @@ fn run_session(
                         cycle, cycles
                     ))
                 )?;
-                execute!(stdout, ResetColor)?;
+                if options.colors_enabled {
+                    execute!(stdout, ResetColor)?;
+                }
                 write!(stdout, "{}", raw_line(""))?;
                 write!(stdout, "{}", raw_line(format_args!("[{bar}]")))?;
                 stdout.flush()?;
@@ -232,10 +289,10 @@ fn sleep_or_quit(duration: Duration) -> io::Result<bool> {
 }
 
 fn quit_requested() -> io::Result<bool> {
-    if event::poll(Duration::ZERO)? {
-        if let Event::Key(key) = event::read()? {
-            return Ok(is_quit_key_event(key));
-        }
+    if event::poll(Duration::ZERO)?
+        && let Event::Key(key) = event::read()?
+    {
+        return Ok(is_quit_key_event(key));
     }
 
     Ok(false)

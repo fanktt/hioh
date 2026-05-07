@@ -23,4 +23,16 @@ pub struct Args {
 
     #[arg(long, default_value_t = 50)]
     pub tick_ms: u64,
+
+    /// Use simple ASCII output with explicit phase labels and slower updates
+    #[arg(long)]
+    pub plain: bool,
+
+    /// Disable terminal colors. Also respected when NO_COLOR is set.
+    #[arg(long)]
+    pub no_color: bool,
+
+    /// Ring the terminal bell when each breathing phase starts
+    #[arg(long)]
+    pub bell: bool,
 }

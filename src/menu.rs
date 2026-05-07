@@ -175,7 +175,7 @@ impl MenuState {
     }
 }
 
-pub fn select_session(defaults: &MenuSelection) -> io::Result<MenuSelection> {
+pub fn select_session(defaults: &MenuSelection, colors_enabled: bool) -> io::Result<MenuSelection> {
     let mut stdout = io::stdout();
     let mut state = MenuState::new(defaults);
 
@@ -185,7 +185,7 @@ pub fn select_session(defaults: &MenuSelection) -> io::Result<MenuSelection> {
         return Err(err);
     }
 
-    let result = run_menu(&mut stdout, &mut state);
+    let result = run_menu(&mut stdout, &mut state, colors_enabled);
 
     execute!(stdout, cursor::Show)?;
     terminal::disable_raw_mode()?;
@@ -193,9 +193,13 @@ pub fn select_session(defaults: &MenuSelection) -> io::Result<MenuSelection> {
     result
 }
 
-fn run_menu(stdout: &mut impl Write, state: &mut MenuState) -> io::Result<MenuSelection> {
+fn run_menu(
+    stdout: &mut impl Write,
+    state: &mut MenuState,
+    colors_enabled: bool,
+) -> io::Result<MenuSelection> {
     loop {
-        draw(stdout, state)?;
+        draw(stdout, state, colors_enabled)?;
 
         if let Event::Key(key) = event::read()? {
             match key.code {
@@ -213,23 +217,29 @@ fn run_menu(stdout: &mut impl Write, state: &mut MenuState) -> io::Result<MenuSe
     }
 }
 
-fn draw(stdout: &mut impl Write, state: &MenuState) -> io::Result<()> {
+fn draw(stdout: &mut impl Write, state: &MenuState, colors_enabled: bool) -> io::Result<()> {
     execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
 
     let accent = Color::Cyan;
     let dim = Color::DarkGrey;
 
     // Header
-    line(stdout, "", dim)?;
-    line(stdout, "h i o h", accent)?;
-    line(stdout, "breathing in terminal", dim)?;
-    line(stdout, "", dim)?;
+    line(stdout, "", dim, colors_enabled)?;
+    line(stdout, "h i o h", accent, colors_enabled)?;
+    line(stdout, "breathing in terminal", dim, colors_enabled)?;
+    line(stdout, "", dim, colors_enabled)?;
 
     // Mode
-    field_label(stdout, "Mode", state.focus == MenuField::Mode, accent)?;
-    mode_value(stdout, state, accent, dim)?;
+    field_label(
+        stdout,
+        "Mode",
+        state.focus == MenuField::Mode,
+        accent,
+        colors_enabled,
+    )?;
+    mode_value(stdout, state, accent, dim, colors_enabled)?;
 
-    line(stdout, "", dim)?;
+    line(stdout, "", dim, colors_enabled)?;
 
     // Seconds
     if state.mode_uses_seconds() {
@@ -240,6 +250,7 @@ fn draw(stdout: &mut impl Write, state: &MenuState) -> io::Result<()> {
             state.focus == MenuField::Seconds,
             accent,
             dim,
+            colors_enabled,
         )?;
     }
 
@@ -251,32 +262,53 @@ fn draw(stdout: &mut impl Write, state: &MenuState) -> io::Result<()> {
         state.focus == MenuField::Cycles,
         accent,
         dim,
+        colors_enabled,
     )?;
 
-    line(stdout, "", dim)?;
+    line(stdout, "", dim, colors_enabled)?;
 
     // Preview
-    preview(stdout, state, dim)?;
+    preview(stdout, state, dim, colors_enabled)?;
 
-    line(stdout, "", dim)?;
-    line(stdout, "  up/down move focus   left/right adjust", dim)?;
-    line(stdout, "  Enter start          q quit", dim)?;
-    line(stdout, "", dim)?;
+    line(stdout, "", dim, colors_enabled)?;
+    line(
+        stdout,
+        "  up/down move focus   left/right adjust",
+        dim,
+        colors_enabled,
+    )?;
+    line(stdout, "  Enter start          q quit", dim, colors_enabled)?;
+    line(stdout, "", dim, colors_enabled)?;
 
     stdout.flush()
 }
 
-fn line(stdout: &mut impl Write, text: &str, color: Color) -> io::Result<()> {
-    execute!(
-        stdout,
-        SetForegroundColor(color),
-        Print(text),
-        ResetColor,
-        Print("\r\n"),
-    )
+fn line(stdout: &mut impl Write, text: &str, color: Color, colors_enabled: bool) -> io::Result<()> {
+    if colors_enabled {
+        execute!(
+            stdout,
+            SetForegroundColor(color),
+            Print(text),
+            ResetColor,
+            Print("\r\n"),
+        )
+    } else {
+        execute!(stdout, Print(text), Print("\r\n"),)
+    }
 }
 
-fn field_label(stdout: &mut impl Write, text: &str, active: bool, accent: Color) -> io::Result<()> {
+fn field_label(
+    stdout: &mut impl Write,
+    text: &str,
+    active: bool,
+    accent: Color,
+    colors_enabled: bool,
+) -> io::Result<()> {
+    if !colors_enabled {
+        let prefix = if active { "> " } else { "  " };
+        return execute!(stdout, Print(format!("{prefix}{text}")), Print("\r\n"),);
+    }
+
     if active {
         execute!(
             stdout,
@@ -303,6 +335,7 @@ fn mode_value(
     state: &MenuState,
     accent: Color,
     dim: Color,
+    colors_enabled: bool,
 ) -> io::Result<()> {
     let (_, name, short_desc, long_desc) = MODES[state.selected_mode];
     let focused = state.focus == MenuField::Mode;
@@ -311,7 +344,9 @@ fn mode_value(
     let right = if focused { " >" } else { "  " };
     let mode_line = format!("{left}{name}{right}  -  {short_desc}");
 
-    if focused {
+    if !colors_enabled {
+        execute!(stdout, Print(format!("  {mode_line}")), Print("\r\n"),)?;
+    } else if focused {
         execute!(
             stdout,
             SetForegroundColor(accent),
@@ -331,13 +366,17 @@ fn mode_value(
         )?;
     }
 
-    execute!(
-        stdout,
-        SetForegroundColor(dim),
-        Print(format!("  {long_desc}")),
-        ResetColor,
-        Print("\r\n"),
-    )
+    if colors_enabled {
+        execute!(
+            stdout,
+            SetForegroundColor(dim),
+            Print(format!("  {long_desc}")),
+            ResetColor,
+            Print("\r\n"),
+        )
+    } else {
+        execute!(stdout, Print(format!("  {long_desc}")), Print("\r\n"),)
+    }
 }
 
 fn field_row(
@@ -347,6 +386,7 @@ fn field_row(
     active: bool,
     accent: Color,
     dim: Color,
+    colors_enabled: bool,
 ) -> io::Result<()> {
     let prefix = if active { "> " } else { "  " };
     let label_text = format!("{prefix}{label}");
@@ -354,7 +394,9 @@ fn field_row(
     let right_len = value.len();
 
     execute!(stdout, Print("  "))?;
-    if active {
+    if !colors_enabled {
+        execute!(stdout, Print(&label_text))?;
+    } else if active {
         execute!(
             stdout,
             SetForegroundColor(accent),
@@ -379,7 +421,9 @@ fn field_row(
         write!(stdout, " ")?;
     }
 
-    if active {
+    if !colors_enabled {
+        execute!(stdout, Print(value), Print("\r\n"))
+    } else if active {
         execute!(
             stdout,
             SetForegroundColor(accent),
@@ -394,7 +438,12 @@ fn field_row(
     }
 }
 
-fn preview(stdout: &mut impl Write, state: &MenuState, dim: Color) -> io::Result<()> {
+fn preview(
+    stdout: &mut impl Write,
+    state: &MenuState,
+    dim: Color,
+    colors_enabled: bool,
+) -> io::Result<()> {
     let preview_text = match state.mode() {
         Mode::Box => format!(
             "Inhale({}) - Hold({}) - Exhale({}) - Hold({})",
@@ -404,11 +453,15 @@ fn preview(stdout: &mut impl Write, state: &MenuState, dim: Color) -> io::Result
         Mode::FourSevenEight => "Inhale(4) - Hold(7) - Exhale(8)".to_string(),
     };
 
-    execute!(
-        stdout,
-        SetForegroundColor(dim),
-        Print("  Preview  "),
-        ResetColor,
-    )?;
+    if colors_enabled {
+        execute!(
+            stdout,
+            SetForegroundColor(dim),
+            Print("  Preview  "),
+            ResetColor,
+        )?;
+    } else {
+        execute!(stdout, Print("  Preview  "))?;
+    }
     execute!(stdout, Print(preview_text), Print("\r\n"),)
 }

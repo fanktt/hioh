@@ -1,5 +1,7 @@
 use hioh::patterns::PhaseKind;
-use hioh::rendering::{Direction, phase_label, phase_progress_bar};
+use hioh::rendering::{
+    Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
+};
 
 #[test]
 fn phase_labels_are_human_readable() {
@@ -7,6 +9,52 @@ fn phase_labels_are_human_readable() {
     assert_eq!(phase_label(PhaseKind::HoldFull), "Hold");
     assert_eq!(phase_label(PhaseKind::HoldEmpty), "Hold");
     assert_eq!(phase_label(PhaseKind::Exhale), "Exhale");
+}
+
+#[test]
+fn accessible_phase_labels_distinguish_hold_state() {
+    assert_eq!(phase_accessible_label(PhaseKind::Inhale), "Inhale");
+    assert_eq!(
+        phase_accessible_label(PhaseKind::HoldFull),
+        "Hold after inhale"
+    );
+    assert_eq!(
+        phase_accessible_label(PhaseKind::HoldEmpty),
+        "Hold after exhale"
+    );
+    assert_eq!(phase_accessible_label(PhaseKind::Exhale), "Exhale");
+}
+
+#[test]
+fn plain_progress_bar_uses_ascii_and_fixed_width() {
+    assert_eq!(
+        phase_plain_progress_bar(PhaseKind::Inhale, 0.5, 8, Direction::Forward),
+        "####----"
+    );
+    assert_eq!(
+        phase_plain_progress_bar(PhaseKind::Exhale, 0.25, 8, Direction::Forward),
+        "######--"
+    );
+    assert_eq!(
+        phase_plain_progress_bar(PhaseKind::HoldFull, 0.5, 8, Direction::Forward),
+        "########"
+    );
+    assert_eq!(
+        phase_plain_progress_bar(PhaseKind::HoldEmpty, 0.5, 8, Direction::Forward),
+        "--------"
+    );
+}
+
+#[test]
+fn plain_progress_bar_reverses_inhale_and_exhale_only() {
+    let forward = phase_plain_progress_bar(PhaseKind::Inhale, 0.25, 8, Direction::Forward);
+    let backward = phase_plain_progress_bar(PhaseKind::Inhale, 0.25, 8, Direction::Backward);
+    assert_eq!(forward, "##------");
+    assert_eq!(backward, "------##");
+
+    let forward_hold = phase_plain_progress_bar(PhaseKind::HoldFull, 0.5, 8, Direction::Forward);
+    let backward_hold = phase_plain_progress_bar(PhaseKind::HoldFull, 0.5, 8, Direction::Backward);
+    assert_eq!(forward_hold, backward_hold);
 }
 
 #[test]

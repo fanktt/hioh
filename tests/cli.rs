@@ -26,6 +26,15 @@ fn cli_accepts_four_seven_eight_mode_and_cycles() {
 }
 
 #[test]
+fn cli_accepts_accessibility_flags() {
+    let args = Args::parse_from(["hioh", "box", "--plain", "--no-color", "--bell"]);
+
+    assert!(args.plain);
+    assert!(args.no_color);
+    assert!(args.bell);
+}
+
+#[test]
 fn cli_rejects_zero_cycles() {
     let result = Args::try_parse_from(["hioh", "box", "--cycles", "0"]);
     assert!(result.is_err());
