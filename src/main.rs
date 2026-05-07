@@ -23,7 +23,11 @@ fn main() -> io::Result<()> {
             cycles: args.cycles,
             seconds: args.seconds,
         },
-        None => select_session(args.cycles, args.seconds)?,
+        None => match select_session(args.cycles, args.seconds) {
+            Ok(s) => s,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(()),
+            Err(e) => return Err(e),
+        },
     };
     let pattern = match selection.mode {
         Mode::Equal => Pattern::equal(selection.seconds),

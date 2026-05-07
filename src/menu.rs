@@ -4,19 +4,31 @@ use crossterm::{
     cursor,
     event::{self, Event, KeyCode},
     execute,
+    style::{self, Color, Print, ResetColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
 };
 
 use crate::cli::Mode;
 
-const MODES: &[(Mode, &str, &str)] = &[
-    (Mode::Box, "Box", "custom inhale · hold · exhale · hold"),
+const MODES: &[(Mode, &str, &str, &str)] = &[
+    (
+        Mode::Box,
+        "Box",
+        "inhale - hold - exhale - hold",
+        "All four phases, equal duration",
+    ),
+    (
+        Mode::Equal,
+        "Equal",
+        "inhale - exhale",
+        "Simple in-and-out rhythm",
+    ),
     (
         Mode::FourSevenEight,
         "4-7-8",
-        "4s inhale · 7s hold · 8s exhale",
+        "inhale - hold - exhale",
+        "Fixed timing; relax & sleep",
     ),
-    (Mode::Equal, "Equal", "custom inhale and exhale"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,14 +41,14 @@ pub struct MenuSelection {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuField {
     Mode,
-    Cycles,
     Seconds,
+    Cycles,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuState {
     selected_mode: usize,
-    field: MenuField,
+    focus: MenuField,
     cycles: u32,
     seconds: u64,
 }
@@ -45,7 +57,7 @@ impl MenuState {
     pub fn new(cycles: u32, seconds: u64) -> Self {
         Self {
             selected_mode: 0,
-            field: MenuField::Mode,
+            focus: MenuField::Mode,
             cycles: cycles.max(1),
             seconds: seconds.max(1),
         }
@@ -55,12 +67,12 @@ impl MenuState {
         MODES[self.selected_mode].0
     }
 
-    pub fn field(&self) -> MenuField {
-        self.field
-    }
-
     pub fn cycles(&self) -> u32 {
         self.cycles
+    }
+
+    pub fn focus(&self) -> MenuField {
+        self.focus
     }
 
     pub fn seconds(&self) -> u64 {
@@ -80,52 +92,62 @@ impl MenuState {
     }
 
     pub fn next_field(&mut self) {
-        self.field = match self.field {
+        self.focus = match self.focus {
+            MenuField::Mode if self.mode_uses_seconds() => MenuField::Seconds,
             MenuField::Mode => MenuField::Cycles,
-            MenuField::Cycles => MenuField::Seconds,
-            MenuField::Seconds => MenuField::Mode,
-        };
-    }
-
-    pub fn previous_field(&mut self) {
-        self.field = match self.field {
-            MenuField::Mode => MenuField::Seconds,
-            MenuField::Cycles => MenuField::Mode,
             MenuField::Seconds => MenuField::Cycles,
+            MenuField::Cycles => MenuField::Cycles,
         };
     }
 
-    pub fn select_next_mode(&mut self) {
-        self.selected_mode = (self.selected_mode + 1) % MODES.len();
+    pub fn prev_field(&mut self) {
+        self.focus = match self.focus {
+            MenuField::Mode => MenuField::Mode,
+            MenuField::Seconds => MenuField::Mode,
+            MenuField::Cycles if self.mode_uses_seconds() => MenuField::Seconds,
+            MenuField::Cycles => MenuField::Mode,
+        };
     }
 
-    pub fn select_previous_mode(&mut self) {
-        if self.selected_mode == 0 {
-            self.selected_mode = MODES.len() - 1;
-        } else {
-            self.selected_mode -= 1;
-        }
-    }
-
-    pub fn increment(&mut self) {
-        match self.field {
-            MenuField::Mode => self.select_next_mode(),
-            MenuField::Cycles => self.cycles = self.cycles.saturating_add(1),
-            MenuField::Seconds if self.mode_uses_seconds() => {
-                self.seconds = self.seconds.saturating_add(1);
+    pub fn decrease(&mut self) {
+        match self.focus {
+            MenuField::Mode => {
+                self.selected_mode = self.selected_mode.checked_sub(1).unwrap_or(MODES.len() - 1);
+                if !self.mode_uses_seconds() && matches!(self.focus, MenuField::Seconds) {
+                    self.focus = MenuField::Cycles;
+                }
             }
-            MenuField::Seconds => {}
-        }
-    }
-
-    pub fn decrement(&mut self) {
-        match self.field {
-            MenuField::Mode => self.select_previous_mode(),
-            MenuField::Cycles => self.cycles = self.cycles.saturating_sub(1).max(1),
-            MenuField::Seconds if self.mode_uses_seconds() => {
+            MenuField::Seconds => {
                 self.seconds = self.seconds.saturating_sub(1).max(1);
             }
-            MenuField::Seconds => {}
+            MenuField::Cycles => {
+                self.cycles = self.cycles.saturating_sub(1).max(1);
+            }
+        }
+    }
+
+    pub fn increase(&mut self) {
+        match self.focus {
+            MenuField::Mode => {
+                self.selected_mode = (self.selected_mode + 1) % MODES.len();
+                if !self.mode_uses_seconds() && matches!(self.focus, MenuField::Seconds) {
+                    self.focus = MenuField::Cycles;
+                }
+            }
+            MenuField::Seconds => {
+                self.seconds = self.seconds.saturating_add(1).max(1);
+            }
+            MenuField::Cycles => {
+                self.cycles = self.cycles.saturating_add(1);
+            }
+        }
+    }
+
+    pub fn all_fields(&self) -> Vec<MenuField> {
+        if self.mode_uses_seconds() {
+            vec![MenuField::Mode, MenuField::Seconds, MenuField::Cycles]
+        } else {
+            vec![MenuField::Mode, MenuField::Cycles]
         }
     }
 }
@@ -147,50 +169,14 @@ pub fn select_session(cycles: u32, seconds: u64) -> io::Result<MenuSelection> {
 
 fn run_menu(stdout: &mut impl Write, state: &mut MenuState) -> io::Result<MenuSelection> {
     loop {
-        execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
-        writeln!(stdout, "Configure breathing session:\r")?;
-        writeln!(stdout, "\r")?;
-
-        for (i, (_, name, desc)) in MODES.iter().enumerate() {
-            if state.field == MenuField::Mode && i == state.selected_mode {
-                writeln!(stdout, "  > {name}  —  {desc}\r")?;
-            } else {
-                writeln!(stdout, "    {name}  —  {desc}\r")?;
-            }
-        }
-
-        writeln!(stdout, "\r")?;
-        write_field(
-            stdout,
-            state.field == MenuField::Cycles,
-            "Cycles",
-            state.cycles,
-        )?;
-        if state.mode_uses_seconds() {
-            write_field(
-                stdout,
-                state.field == MenuField::Seconds,
-                "Seconds",
-                state.seconds,
-            )?;
-        } else {
-            let marker = if state.field == MenuField::Seconds {
-                ">"
-            } else {
-                " "
-            };
-            writeln!(stdout, "  {marker} Seconds: fixed for 4-7-8\r")?;
-        }
-        writeln!(stdout, "\r")?;
-        writeln!(stdout, "  ↑↓ field · ←→ adjust · Enter to start\r")?;
-        stdout.flush()?;
+        draw(stdout, state)?;
 
         if let Event::Key(key) = event::read()? {
             match key.code {
-                KeyCode::Up => state.previous_field(),
+                KeyCode::Up => state.prev_field(),
                 KeyCode::Down => state.next_field(),
-                KeyCode::Left => state.decrement(),
-                KeyCode::Right => state.increment(),
+                KeyCode::Left => state.decrease(),
+                KeyCode::Right => state.increase(),
                 KeyCode::Enter => return Ok(state.selection()),
                 KeyCode::Char('q') | KeyCode::Esc => {
                     return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
@@ -201,12 +187,202 @@ fn run_menu(stdout: &mut impl Write, state: &mut MenuState) -> io::Result<MenuSe
     }
 }
 
-fn write_field(
+fn draw(stdout: &mut impl Write, state: &MenuState) -> io::Result<()> {
+    execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
+
+    let accent = Color::Cyan;
+    let dim = Color::DarkGrey;
+
+    // Header
+    line(stdout, "", dim)?;
+    line(stdout, "h i o h", accent)?;
+    line(stdout, "terminal breathing trainer", dim)?;
+    line(stdout, "", dim)?;
+
+    // Mode
+    field_label(stdout, "Mode", state.focus == MenuField::Mode, accent)?;
+    mode_value(stdout, state, accent, dim)?;
+
+    line(stdout, "", dim)?;
+
+    // Seconds
+    if state.mode_uses_seconds() {
+        field_row(
+            stdout,
+            "Duration",
+            &format!("{} s", state.seconds),
+            state.focus == MenuField::Seconds,
+            accent,
+            dim,
+        )?;
+    }
+
+    // Cycles
+    field_row(
+        stdout,
+        "Cycles",
+        &state.cycles.to_string(),
+        state.focus == MenuField::Cycles,
+        accent,
+        dim,
+    )?;
+
+    line(stdout, "", dim)?;
+
+    // Preview
+    preview(stdout, state, dim)?;
+
+    line(stdout, "", dim)?;
+    line(stdout, "  up/down move focus   left/right adjust", dim)?;
+    line(stdout, "  Enter start          q quit", dim)?;
+    line(stdout, "", dim)?;
+
+    stdout.flush()
+}
+
+fn line(stdout: &mut impl Write, text: &str, color: Color) -> io::Result<()> {
+    execute!(
+        stdout,
+        SetForegroundColor(color),
+        Print(text),
+        ResetColor,
+        Print("\r\n"),
+    )
+}
+
+fn field_label(stdout: &mut impl Write, text: &str, active: bool, accent: Color) -> io::Result<()> {
+    if active {
+        execute!(
+            stdout,
+            SetForegroundColor(accent),
+            style::SetAttribute(style::Attribute::Bold),
+            Print(format!("> {text}")),
+            style::SetAttribute(style::Attribute::Reset),
+            ResetColor,
+            Print("\r\n"),
+        )
+    } else {
+        execute!(
+            stdout,
+            SetForegroundColor(Color::DarkGrey),
+            Print(format!("  {text}")),
+            ResetColor,
+            Print("\r\n"),
+        )
+    }
+}
+
+fn mode_value(
     stdout: &mut impl Write,
-    selected: bool,
-    label: &str,
-    value: impl std::fmt::Display,
+    state: &MenuState,
+    accent: Color,
+    dim: Color,
 ) -> io::Result<()> {
-    let marker = if selected { ">" } else { " " };
-    writeln!(stdout, "  {marker} {label}: {value}\r")
+    let (_, name, short_desc, long_desc) = MODES[state.selected_mode];
+    let focused = state.focus == MenuField::Mode;
+
+    let left = if focused { "< " } else { "  " };
+    let right = if focused { " >" } else { "  " };
+    let mode_line = format!("{left}{name}{right}  -  {short_desc}");
+
+    if focused {
+        execute!(
+            stdout,
+            SetForegroundColor(accent),
+            style::SetAttribute(style::Attribute::Bold),
+            Print(format!("  {mode_line}")),
+            style::SetAttribute(style::Attribute::Reset),
+            ResetColor,
+            Print("\r\n"),
+        )?;
+    } else {
+        execute!(
+            stdout,
+            SetForegroundColor(dim),
+            Print(format!("  {mode_line}")),
+            ResetColor,
+            Print("\r\n"),
+        )?;
+    }
+
+    execute!(
+        stdout,
+        SetForegroundColor(dim),
+        Print(format!("  {long_desc}")),
+        ResetColor,
+        Print("\r\n"),
+    )
+}
+
+fn field_row(
+    stdout: &mut impl Write,
+    label: &str,
+    value: &str,
+    active: bool,
+    accent: Color,
+    dim: Color,
+) -> io::Result<()> {
+    let prefix = if active { "> " } else { "  " };
+    let label_text = format!("{prefix}{label}");
+    let left_len = label_text.len() + 2; // +2 for "  " prefix we already printed
+    let right_len = value.len();
+
+    execute!(stdout, Print("  "))?;
+    if active {
+        execute!(
+            stdout,
+            SetForegroundColor(accent),
+            style::SetAttribute(style::Attribute::Bold),
+            Print(&label_text),
+            style::SetAttribute(style::Attribute::Reset),
+            ResetColor,
+        )?;
+    } else {
+        execute!(
+            stdout,
+            SetForegroundColor(dim),
+            Print(&label_text),
+            ResetColor,
+        )?;
+    }
+
+    // simple right-align with spaces
+    let total_width = 30;
+    let gap = (total_width as usize).saturating_sub(left_len + right_len);
+    for _ in 0..gap {
+        write!(stdout, " ")?;
+    }
+
+    if active {
+        execute!(
+            stdout,
+            SetForegroundColor(accent),
+            style::SetAttribute(style::Attribute::Bold),
+            Print(value),
+            style::SetAttribute(style::Attribute::Reset),
+            ResetColor,
+            Print("\r\n"),
+        )
+    } else {
+        execute!(stdout, Print(value), Print("\r\n"))
+    }
+}
+
+fn preview(stdout: &mut impl Write, state: &MenuState, dim: Color) -> io::Result<()> {
+    let preview_text = match state.mode() {
+        Mode::Box => format!(
+            "Inhale({}) - Hold({}) - Exhale({}) - Hold({})",
+            state.seconds, state.seconds, state.seconds, state.seconds
+        ),
+        Mode::Equal => format!("Inhale({}) - Exhale({})", state.seconds, state.seconds),
+        Mode::FourSevenEight => "Inhale(4) - Hold(7) - Exhale(8)".to_string(),
+    };
+
+    execute!(
+        stdout,
+        SetForegroundColor(dim),
+        Print("  Preview  "),
+        ResetColor,
+    )?;
+    execute!(stdout, Print(preview_text), Print("\r\n"),)
 }
