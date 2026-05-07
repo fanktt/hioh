@@ -15,10 +15,10 @@ pub struct Args {
     #[arg(value_enum)]
     pub mode: Option<Mode>,
 
-    #[arg(short, long, default_value_t = 3)]
+    #[arg(short, long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..))]
     pub cycles: u32,
 
-    #[arg(short, long, default_value_t = 5)]
+    #[arg(short, long, default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..))]
     pub seconds: u64,
 
     #[arg(long, default_value_t = 50)]

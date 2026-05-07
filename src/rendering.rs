@@ -32,7 +32,6 @@ fn hash2d(x: f64, y: f64) -> f64 {
     n.fract().abs()
 }
 
-
 // Pick a Braille character with exactly `target_dots` lit, chosen
 // deterministically from (pos, progress) so it shimmers in place.
 fn braille_char(density: f64, pos: usize, progress: f64) -> char {

@@ -33,7 +33,9 @@ fn main() -> io::Result<()> {
             });
             match select_session(&defaults) {
                 Ok(s) => {
-                    let _ = persistence::save(&s);
+                    if let Err(err) = persistence::save(&s) {
+                        eprintln!("warning: failed to save defaults: {err}");
+                    }
                     s
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(()),
@@ -60,7 +62,10 @@ struct RawMode;
 impl RawMode {
     fn enable() -> io::Result<Self> {
         terminal::enable_raw_mode()?;
-        execute!(io::stdout(), cursor::Hide)?;
+        if let Err(err) = execute!(io::stdout(), cursor::Hide) {
+            let _ = terminal::disable_raw_mode();
+            return Err(err);
+        }
         Ok(Self)
     }
 }
@@ -130,7 +135,6 @@ fn run_session(
             let phase_start = Instant::now();
             let mut elapsed_ms = 0;
 
-
             while elapsed_ms <= total_ms {
                 elapsed_ms = phase_start.elapsed().as_millis() as u64;
                 let remaining_ms = total_ms.saturating_sub(elapsed_ms);
@@ -153,15 +157,18 @@ fn run_session(
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
                 execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
-                write!(
-                    stdout,
-                    "[Mode: {}] [Phase: ",
-                    pattern.name()
-                )?;
+                write!(stdout, "[Mode: {}] [Phase: ", pattern.name())?;
                 execute!(stdout, SetForegroundColor(phase_color))?;
                 write!(stdout, "{}", phase_label(phase.kind()))?;
                 execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
-                write!(stdout, "{}", raw_line(format_args!(" for {remaining_seconds}s] [Cycle: {}/{}]", cycle, cycles)))?;
+                write!(
+                    stdout,
+                    "{}",
+                    raw_line(format_args!(
+                        " for {remaining_seconds}s] [Cycle: {}/{}]",
+                        cycle, cycles
+                    ))
+                )?;
                 execute!(stdout, ResetColor)?;
                 write!(stdout, "{}", raw_line(""))?;
                 write!(stdout, "{}", raw_line(format_args!("[{bar}]")))?;

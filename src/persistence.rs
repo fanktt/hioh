@@ -1,12 +1,16 @@
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::cli::Mode;
 use crate::menu::MenuSelection;
 
 pub fn load() -> Option<MenuSelection> {
     let path = config_path()?;
+    load_at(&path)
+}
+
+fn load_at(path: &Path) -> Option<MenuSelection> {
     let content = fs::read_to_string(path).ok()?;
     let mode = parse_last_mode(&content)?;
     parse(&content, mode)
@@ -14,6 +18,10 @@ pub fn load() -> Option<MenuSelection> {
 
 pub fn load_for_mode(mode: Mode) -> Option<MenuSelection> {
     let path = config_path()?;
+    load_for_mode_at(&path, mode)
+}
+
+fn load_for_mode_at(path: &Path, mode: Mode) -> Option<MenuSelection> {
     let content = fs::read_to_string(path).ok()?;
     parse(&content, mode)
 }
@@ -25,6 +33,10 @@ pub fn save(selection: &MenuSelection) -> io::Result<()> {
             "could not determine config directory",
         )
     })?;
+    save_at(&path, selection)
+}
+
+fn save_at(path: &Path, selection: &MenuSelection) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -36,7 +48,7 @@ pub fn save(selection: &MenuSelection) -> io::Result<()> {
     let cycles_line = format!("{cycles_key}={}", selection.cycles);
     let last_mode_line = format!("last_mode={prefix}");
 
-    let mut lines: Vec<String> = fs::read_to_string(&path)
+    let mut lines: Vec<String> = fs::read_to_string(path)
         .unwrap_or_default()
         .lines()
         .map(|s| s.to_string())
@@ -46,7 +58,7 @@ pub fn save(selection: &MenuSelection) -> io::Result<()> {
     update_or_append(&mut lines, &seconds_key, &seconds_line);
     update_or_append(&mut lines, &cycles_key, &cycles_line);
 
-    fs::write(&path, lines.join("\n") + "\n")
+    fs::write(path, lines.join("\n") + "\n")
 }
 
 fn config_path() -> Option<PathBuf> {
@@ -69,7 +81,9 @@ fn mode_prefix(mode: Mode) -> &'static str {
 
 fn parse_last_mode(content: &str) -> Option<Mode> {
     for line in content.lines() {
-        let (key, value) = line.split_once('=')?;
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
         if key.trim() == "last_mode" {
             return Some(match value.trim() {
                 "box" => Mode::Box,
@@ -91,7 +105,9 @@ fn parse(content: &str, mode: Mode) -> Option<MenuSelection> {
     let mut cycles: Option<u32> = None;
 
     for line in content.lines() {
-        let (key, value) = line.split_once('=')?;
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
         let key = key.trim();
         let value = value.trim();
         if key == seconds_key {
@@ -122,83 +138,104 @@ fn update_or_append(lines: &mut Vec<String>, key: &str, new_line: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
-    static FILE_LOCK: Mutex<()> = Mutex::new(());
-
-    fn clear_file() {
-        let _ = fs::write(config_path().unwrap(), "");
+    fn temp_config_path() -> PathBuf {
+        let mut path = std::env::temp_dir();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        path.push(format!("hioh-persistence-{nanos}-{}", std::process::id()));
+        path.push("last");
+        path
     }
 
     #[test]
     fn roundtrip_box() {
-        let _guard = FILE_LOCK.lock().unwrap();
-        clear_file();
+        let path = temp_config_path();
         let original = MenuSelection {
             mode: Mode::Box,
             seconds: 6,
             cycles: 5,
         };
-        save(&original).unwrap();
-        let loaded = load().unwrap();
+        save_at(&path, &original).unwrap();
+        let loaded = load_at(&path).unwrap();
         assert_eq!(loaded.mode, Mode::Box);
         assert_eq!(loaded.seconds, 6);
         assert_eq!(loaded.cycles, 5);
+        let _ = fs::remove_file(path);
     }
 
     #[test]
     fn roundtrip_equal() {
-        let _guard = FILE_LOCK.lock().unwrap();
-        clear_file();
+        let path = temp_config_path();
         let original = MenuSelection {
             mode: Mode::Equal,
             seconds: 5,
             cycles: 3,
         };
-        save(&original).unwrap();
-        let loaded = load().unwrap();
+        save_at(&path, &original).unwrap();
+        let loaded = load_at(&path).unwrap();
         assert_eq!(loaded.mode, Mode::Equal);
         assert_eq!(loaded.seconds, 5);
         assert_eq!(loaded.cycles, 3);
+        let _ = fs::remove_file(path);
     }
 
     #[test]
     fn modes_are_independent() {
-        let _guard = FILE_LOCK.lock().unwrap();
-        clear_file();
-        save(&MenuSelection {
-            mode: Mode::Box,
-            seconds: 6,
-            cycles: 5,
-        })
+        let path = temp_config_path();
+        save_at(
+            &path,
+            &MenuSelection {
+                mode: Mode::Box,
+                seconds: 6,
+                cycles: 5,
+            },
+        )
         .unwrap();
-        save(&MenuSelection {
-            mode: Mode::Equal,
-            seconds: 5,
-            cycles: 2,
-        })
+        save_at(
+            &path,
+            &MenuSelection {
+                mode: Mode::Equal,
+                seconds: 5,
+                cycles: 2,
+            },
+        )
         .unwrap();
 
-        let loaded = load().unwrap();
+        let loaded = load_at(&path).unwrap();
         // last_mode should be Equal since it was saved last.
         assert_eq!(loaded.mode, Mode::Equal);
         assert_eq!(loaded.seconds, 5);
         assert_eq!(loaded.cycles, 2);
 
         // Box settings should still be intact.
-        let box_loaded = parse(
-            &fs::read_to_string(config_path().unwrap()).unwrap(),
-            Mode::Box,
-        )
-        .unwrap();
+        let box_loaded = parse(&fs::read_to_string(&path).unwrap(), Mode::Box).unwrap();
         assert_eq!(box_loaded.seconds, 6);
         assert_eq!(box_loaded.cycles, 5);
+        let _ = fs::remove_file(path);
     }
 
     #[test]
     fn missing_file_returns_none() {
-        let _guard = FILE_LOCK.lock().unwrap();
-        clear_file();
-        assert!(load().is_none());
+        let path = temp_config_path();
+        assert!(load_at(&path).is_none());
+    }
+
+    #[test]
+    fn parser_ignores_malformed_lines() {
+        let content = "not_a_pair\nlast_mode=equal\nequal_seconds=5\nequal_cycles=2\n";
+        let loaded = parse(content, Mode::Equal).unwrap();
+        assert_eq!(loaded.mode, Mode::Equal);
+        assert_eq!(loaded.seconds, 5);
+        assert_eq!(loaded.cycles, 2);
+    }
+
+    #[test]
+    fn parse_last_mode_ignores_malformed_lines() {
+        let content = "junk\nx=y\nlast_mode=box\n";
+        assert_eq!(parse_last_mode(content), Some(Mode::Box));
     }
 }

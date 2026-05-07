@@ -180,7 +180,10 @@ pub fn select_session(defaults: &MenuSelection) -> io::Result<MenuSelection> {
     let mut state = MenuState::new(defaults);
 
     terminal::enable_raw_mode()?;
-    execute!(stdout, cursor::Hide)?;
+    if let Err(err) = execute!(stdout, cursor::Hide) {
+        let _ = terminal::disable_raw_mode();
+        return Err(err);
+    }
 
     let result = run_menu(&mut stdout, &mut state);
 
