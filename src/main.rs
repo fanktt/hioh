@@ -18,7 +18,8 @@ use hioh::rendering::{
     Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
 };
 use hioh::session::{
-    START_DELAY_SECONDS, bottom_anchor_row, countdown_anchor_row, is_quit_key_event, raw_line,
+    START_DELAY_SECONDS, bottom_anchor_row, countdown_anchor_row, cycle_status_label,
+    is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key_event, raw_line,
 };
 
 fn main() -> io::Result<()> {
@@ -60,6 +61,7 @@ fn main() -> io::Result<()> {
         plain: args.plain,
         colors_enabled,
         bell: args.bell,
+        infinite: args.infinite,
     };
     if wait_before_start(START_DELAY_SECONDS, &pattern, render_options)? {
         return Ok(());
@@ -78,6 +80,7 @@ struct RenderOptions {
     plain: bool,
     colors_enabled: bool,
     bell: bool,
+    infinite: bool,
 }
 
 struct RawMode;
@@ -169,8 +172,11 @@ fn run_session(
     let mut stdout = io::stdout();
     let phases = pattern.phases();
     let start = Instant::now();
+    let mut infinite = options.infinite;
+    let mut cycle = 1;
 
-    for cycle in 1..=cycles {
+    while infinite || cycle <= cycles {
+        let mut restart_from_inhale = false;
         for phase in phases.iter() {
             if options.bell {
                 write!(stdout, "\x07")?;
@@ -194,6 +200,7 @@ fn run_session(
                 } else {
                     phase_label(phase.kind())
                 };
+                let cycle_label = cycle_status_label(cycle, cycles, infinite, options.plain);
 
                 // Flash the phase label for the first 600ms of a new phase.
                 let phase_color = if elapsed_ms < 600 {
@@ -214,7 +221,7 @@ fn run_session(
                 if options.colors_enabled {
                     execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
                 }
-                write!(stdout, "[Mode: {}] [Phase: ", pattern.name())?;
+                write!(stdout, "[Mode: {}] [Phase: ", pattern.display_name())?;
                 if options.colors_enabled {
                     execute!(stdout, SetForegroundColor(phase_color))?;
                 }
@@ -226,8 +233,7 @@ fn run_session(
                     stdout,
                     "{}",
                     raw_line(format_args!(
-                        " for {remaining_seconds}s] [Cycle: {}/{}]",
-                        cycle, cycles
+                        " for {remaining_seconds}s] [Cycle: {cycle_label}]"
                     ))
                 )?;
                 if options.colors_enabled {
@@ -237,8 +243,26 @@ fn run_session(
                 write!(stdout, "{}", raw_line(format_args!("[{bar}]")))?;
                 stdout.flush()?;
 
-                if quit_requested()? {
-                    return Ok(());
+                match session_action_requested()? {
+                    SessionAction::Quit => return Ok(()),
+                    SessionAction::ToggleInfinite => infinite = !infinite,
+                    SessionAction::TogglePause => {
+                        match pause_session(
+                            &mut stdout,
+                            pattern,
+                            cycle,
+                            cycles,
+                            &mut infinite,
+                            options,
+                        )? {
+                            PauseOutcome::Quit => return Ok(()),
+                            PauseOutcome::Resume => {
+                                restart_from_inhale = true;
+                                break;
+                            }
+                        }
+                    }
+                    SessionAction::None => {}
                 }
 
                 if elapsed_ms >= total_ms {
@@ -251,11 +275,36 @@ fn run_session(
                 let next_tick = ((post_render / tick_ms) + 1) * tick_ms;
                 let sleep_target = next_tick.min(total_ms);
                 let sleep_ms = sleep_target.saturating_sub(post_render);
-                if sleep_ms > 0 && sleep_or_quit(Duration::from_millis(sleep_ms))? {
-                    return Ok(());
+                if sleep_ms > 0 {
+                    match sleep_or_session_action(Duration::from_millis(sleep_ms))? {
+                        SessionAction::Quit => return Ok(()),
+                        SessionAction::ToggleInfinite => infinite = !infinite,
+                        SessionAction::TogglePause => {
+                            match pause_session(
+                                &mut stdout,
+                                pattern,
+                                cycle,
+                                cycles,
+                                &mut infinite,
+                                options,
+                            )? {
+                                PauseOutcome::Quit => return Ok(()),
+                                PauseOutcome::Resume => {
+                                    restart_from_inhale = true;
+                                    break;
+                                }
+                            }
+                        }
+                        SessionAction::None => {}
+                    }
                 }
             }
+
+            if restart_from_inhale {
+                break;
+            }
         }
+        cycle += 1;
     }
 
     let elapsed = start.elapsed();
@@ -279,12 +328,20 @@ fn run_session(
 }
 
 fn sleep_or_quit(duration: Duration) -> io::Result<bool> {
+    Ok(matches!(
+        sleep_or_session_action(duration)?,
+        SessionAction::Quit
+    ))
+}
+
+fn sleep_or_session_action(duration: Duration) -> io::Result<SessionAction> {
     let poll_interval = Duration::from_millis(50);
     let mut slept = Duration::ZERO;
 
     while slept < duration {
-        if quit_requested()? {
-            return Ok(true);
+        let action = session_action_requested()?;
+        if action != SessionAction::None {
+            return Ok(action);
         }
 
         let remaining = duration.saturating_sub(slept);
@@ -293,15 +350,80 @@ fn sleep_or_quit(duration: Duration) -> io::Result<bool> {
         slept += step;
     }
 
-    Ok(false)
+    Ok(SessionAction::None)
 }
 
-fn quit_requested() -> io::Result<bool> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SessionAction {
+    None,
+    Quit,
+    ToggleInfinite,
+    TogglePause,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PauseOutcome {
+    Quit,
+    Resume,
+}
+
+fn pause_session(
+    stdout: &mut impl Write,
+    pattern: &Pattern,
+    cycle: u32,
+    cycles: u32,
+    infinite: &mut bool,
+    options: RenderOptions,
+) -> io::Result<PauseOutcome> {
+    loop {
+        let cycle_label = cycle_status_label(cycle, cycles, *infinite, options.plain);
+        let (_, terminal_height) = terminal::size().unwrap_or((0, 0));
+        let top_row = bottom_anchor_row(terminal_height, 2);
+        execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, top_row))?;
+        if options.colors_enabled {
+            execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
+        }
+        write!(
+            stdout,
+            "{}",
+            raw_line(format_args!(
+                "[Mode: {}] [Paused] [Cycle: {cycle_label}]",
+                pattern.display_name()
+            ))
+        )?;
+        write!(
+            stdout,
+            "{}",
+            raw_line("press p continue   i infinite   q quit")
+        )?;
+        if options.colors_enabled {
+            execute!(stdout, ResetColor)?;
+        }
+        stdout.flush()?;
+
+        match sleep_or_session_action(Duration::from_millis(100))? {
+            SessionAction::Quit => return Ok(PauseOutcome::Quit),
+            SessionAction::ToggleInfinite => *infinite = !*infinite,
+            SessionAction::TogglePause => return Ok(PauseOutcome::Resume),
+            SessionAction::None => {}
+        }
+    }
+}
+
+fn session_action_requested() -> io::Result<SessionAction> {
     if event::poll(Duration::ZERO)?
         && let Event::Key(key) = event::read()?
     {
-        return Ok(is_quit_key_event(key));
+        if is_quit_key_event(key) {
+            return Ok(SessionAction::Quit);
+        }
+        if is_infinite_toggle_key_event(key) {
+            return Ok(SessionAction::ToggleInfinite);
+        }
+        if is_pause_toggle_key_event(key) {
+            return Ok(SessionAction::TogglePause);
+        }
     }
 
-    Ok(false)
+    Ok(SessionAction::None)
 }

@@ -35,4 +35,8 @@ pub struct Args {
     /// Ring the terminal bell when each breathing phase starts
     #[arg(long)]
     pub bell: bool,
+
+    /// Keep cycling until quit. Press i during a session to toggle.
+    #[arg(long)]
+    pub infinite: bool,
 }

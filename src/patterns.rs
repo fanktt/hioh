@@ -83,6 +83,15 @@ impl Pattern {
         self.name
     }
 
+    pub fn display_name(&self) -> &'static str {
+        match self.name {
+            "box" => "Box",
+            "equal" => "Equal",
+            "478" => "4-7-8",
+            name => name,
+        }
+    }
+
     pub fn phase_kinds(&self) -> Vec<PhaseKind> {
         self.phases.iter().map(|phase| phase.kind).collect()
     }

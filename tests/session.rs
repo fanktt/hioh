@@ -1,6 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use hioh::session::{
-    START_DELAY_SECONDS, bottom_anchor_row, countdown_anchor_row, countdown_values, is_quit_key,
+    START_DELAY_SECONDS, bottom_anchor_row, countdown_anchor_row, countdown_values,
+    cycle_status_label, is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key,
     is_quit_key_event, raw_line,
 };
 
@@ -31,6 +32,53 @@ fn ctrl_c_key_event_requests_quit() {
         KeyCode::Char('c'),
         KeyModifiers::NONE,
     )));
+}
+
+#[test]
+fn i_key_toggles_infinite_mode() {
+    assert!(is_infinite_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('i'),
+        KeyModifiers::NONE,
+    )));
+    assert!(is_infinite_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('I'),
+        KeyModifiers::SHIFT,
+    )));
+    assert!(!is_infinite_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('i'),
+        KeyModifiers::CONTROL,
+    )));
+    assert!(!is_infinite_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('q'),
+        KeyModifiers::NONE,
+    )));
+}
+
+#[test]
+fn p_key_toggles_pause_mode() {
+    assert!(is_pause_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('p'),
+        KeyModifiers::NONE,
+    )));
+    assert!(is_pause_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('P'),
+        KeyModifiers::SHIFT,
+    )));
+    assert!(!is_pause_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('p'),
+        KeyModifiers::CONTROL,
+    )));
+    assert!(!is_pause_toggle_key_event(KeyEvent::new(
+        KeyCode::Char('i'),
+        KeyModifiers::NONE,
+    )));
+}
+
+#[test]
+fn cycle_status_label_shows_finite_or_infinite_limit() {
+    assert_eq!(cycle_status_label(2, 3, false, false), "2/3");
+    assert_eq!(cycle_status_label(2, 3, true, false), "2/∞");
+    assert_eq!(cycle_status_label(2, 3, true, true), "2/inf");
 }
 
 #[test]
