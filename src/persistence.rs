@@ -5,7 +5,14 @@ use std::path::PathBuf;
 use crate::cli::Mode;
 use crate::menu::MenuSelection;
 
-pub fn load(mode: Mode) -> Option<MenuSelection> {
+pub fn load() -> Option<MenuSelection> {
+    let path = config_path()?;
+    let content = fs::read_to_string(path).ok()?;
+    let mode = parse_last_mode(&content)?;
+    parse(&content, mode)
+}
+
+pub fn load_for_mode(mode: Mode) -> Option<MenuSelection> {
     let path = config_path()?;
     let content = fs::read_to_string(path).ok()?;
     parse(&content, mode)
@@ -27,6 +34,7 @@ pub fn save(selection: &MenuSelection) -> io::Result<()> {
     let cycles_key = format!("{prefix}_cycles");
     let seconds_line = format!("{seconds_key}={}", selection.seconds);
     let cycles_line = format!("{cycles_key}={}", selection.cycles);
+    let last_mode_line = format!("last_mode={prefix}");
 
     let mut lines: Vec<String> = fs::read_to_string(&path)
         .unwrap_or_default()
@@ -34,6 +42,7 @@ pub fn save(selection: &MenuSelection) -> io::Result<()> {
         .map(|s| s.to_string())
         .collect();
 
+    update_or_append(&mut lines, "last_mode", &last_mode_line);
     update_or_append(&mut lines, &seconds_key, &seconds_line);
     update_or_append(&mut lines, &cycles_key, &cycles_line);
 
@@ -56,6 +65,21 @@ fn mode_prefix(mode: Mode) -> &'static str {
         Mode::Equal => "equal",
         Mode::FourSevenEight => "478",
     }
+}
+
+fn parse_last_mode(content: &str) -> Option<Mode> {
+    for line in content.lines() {
+        let (key, value) = line.split_once('=')?;
+        if key.trim() == "last_mode" {
+            return Some(match value.trim() {
+                "box" => Mode::Box,
+                "equal" => Mode::Equal,
+                "478" => Mode::FourSevenEight,
+                _ => return None,
+            });
+        }
+    }
+    None
 }
 
 fn parse(content: &str, mode: Mode) -> Option<MenuSelection> {
@@ -85,7 +109,10 @@ fn parse(content: &str, mode: Mode) -> Option<MenuSelection> {
 }
 
 fn update_or_append(lines: &mut Vec<String>, key: &str, new_line: &str) {
-    if let Some(idx) = lines.iter().position(|l| l.split_once('=').map(|(k, _)| k.trim()) == Some(key)) {
+    if let Some(idx) = lines
+        .iter()
+        .position(|l| l.split_once('=').map(|(k, _)| k.trim()) == Some(key))
+    {
         lines[idx] = new_line.to_string();
     } else {
         lines.push(new_line.to_string());
@@ -113,7 +140,7 @@ mod tests {
             cycles: 5,
         };
         save(&original).unwrap();
-        let loaded = load(Mode::Box).unwrap();
+        let loaded = load().unwrap();
         assert_eq!(loaded.mode, Mode::Box);
         assert_eq!(loaded.seconds, 6);
         assert_eq!(loaded.cycles, 5);
@@ -129,7 +156,7 @@ mod tests {
             cycles: 3,
         };
         save(&original).unwrap();
-        let loaded = load(Mode::Equal).unwrap();
+        let loaded = load().unwrap();
         assert_eq!(loaded.mode, Mode::Equal);
         assert_eq!(loaded.seconds, 5);
         assert_eq!(loaded.cycles, 3);
@@ -152,25 +179,26 @@ mod tests {
         })
         .unwrap();
 
-        let box_loaded = load(Mode::Box).unwrap();
+        let loaded = load().unwrap();
+        // last_mode should be Equal since it was saved last.
+        assert_eq!(loaded.mode, Mode::Equal);
+        assert_eq!(loaded.seconds, 5);
+        assert_eq!(loaded.cycles, 2);
+
+        // Box settings should still be intact.
+        let box_loaded = parse(
+            &fs::read_to_string(config_path().unwrap()).unwrap(),
+            Mode::Box,
+        )
+        .unwrap();
         assert_eq!(box_loaded.seconds, 6);
         assert_eq!(box_loaded.cycles, 5);
-
-        let equal_loaded = load(Mode::Equal).unwrap();
-        assert_eq!(equal_loaded.seconds, 5);
-        assert_eq!(equal_loaded.cycles, 2);
     }
 
     #[test]
-    fn missing_mode_returns_none() {
+    fn missing_file_returns_none() {
         let _guard = FILE_LOCK.lock().unwrap();
         clear_file();
-        save(&MenuSelection {
-            mode: Mode::Box,
-            seconds: 4,
-            cycles: 3,
-        })
-        .unwrap();
-        assert!(load(Mode::FourSevenEight).is_none());
+        assert!(load().is_none());
     }
 }

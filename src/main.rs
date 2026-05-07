@@ -26,10 +26,10 @@ fn main() -> io::Result<()> {
             seconds: args.seconds,
         },
         None => {
-            let defaults = persistence::load(Mode::Box).unwrap_or(MenuSelection {
+            let defaults = persistence::load().unwrap_or(MenuSelection {
                 mode: Mode::Box,
-                cycles: args.cycles,
-                seconds: args.seconds,
+                cycles: 3,
+                seconds: 4,
             });
             match select_session(&defaults) {
                 Ok(s) => {
@@ -117,6 +117,7 @@ fn run_session(
     for cycle in 1..=cycles {
         for (phase_idx, phase) in phases.iter().enumerate() {
             let total_ms = phase.seconds() * 1_000;
+            let phase_start = Instant::now();
             let mut elapsed_ms = 0;
 
             let next_label = if phase_idx + 1 < phases.len() {
@@ -128,8 +129,10 @@ fn run_session(
             };
 
             while elapsed_ms <= total_ms {
-                let remaining_seconds = (total_ms.saturating_sub(elapsed_ms) + 999) / 1_000;
-                let progress = elapsed_ms as f64 / total_ms as f64;
+                elapsed_ms = phase_start.elapsed().as_millis() as u64;
+                let remaining_ms = total_ms.saturating_sub(elapsed_ms);
+                let remaining_seconds = (remaining_ms + 999) / 1_000;
+                let progress = (elapsed_ms as f64 / total_ms as f64).clamp(0.0, 1.0);
                 let bar = phase_progress_bar(phase.kind(), progress, 32, direction);
 
                 execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, 0))?;
@@ -153,7 +156,20 @@ fn run_session(
                     "{}",
                     raw_line(format_args!("Time left: {remaining_seconds}s"))
                 )?;
-                execute!(stdout, SetForegroundColor(Color::DarkGrey),)?;
+
+                // Gentle cyan pulse during the final half-second.
+                let next_color = if remaining_ms > 500 {
+                    Color::DarkGrey
+                } else {
+                    let fade_in = (500.0 - remaining_ms as f64) / 500.0;
+                    let glow = (fade_in * std::f64::consts::PI).sin();
+                    if glow > 0.3 {
+                        Color::Cyan
+                    } else {
+                        Color::DarkGrey
+                    }
+                };
+                execute!(stdout, SetForegroundColor(next_color),)?;
                 write!(stdout, "{}", raw_line(format_args!("Next:  {next_label}")),)?;
                 execute!(stdout, ResetColor)?;
                 write!(stdout, "{}", raw_line(""))?;
@@ -164,14 +180,19 @@ fn run_session(
                     return Ok(());
                 }
 
-                if elapsed_ms == total_ms {
+                if elapsed_ms >= total_ms {
                     break;
                 }
 
-                if sleep_or_quit(Duration::from_millis(tick_ms))? {
+                // Sleep only until the next tick boundary, compensating for
+                // render overhead so total phase time stays accurate.
+                let post_render = phase_start.elapsed().as_millis() as u64;
+                let next_tick = ((post_render / tick_ms) + 1) * tick_ms;
+                let sleep_target = next_tick.min(total_ms);
+                let sleep_ms = sleep_target.saturating_sub(post_render);
+                if sleep_ms > 0 && sleep_or_quit(Duration::from_millis(sleep_ms))? {
                     return Ok(());
                 }
-                elapsed_ms = (elapsed_ms + tick_ms).min(total_ms);
             }
         }
     }

@@ -9,6 +9,7 @@ use crossterm::{
 };
 
 use crate::cli::Mode;
+use crate::persistence;
 
 const MODES: &[(Mode, &str, &str, &str)] = &[
     (
@@ -117,6 +118,7 @@ impl MenuState {
         match self.focus {
             MenuField::Mode => {
                 self.selected_mode = self.selected_mode.checked_sub(1).unwrap_or(MODES.len() - 1);
+                self.load_mode_defaults();
                 if !self.mode_uses_seconds() && matches!(self.focus, MenuField::Seconds) {
                     self.focus = MenuField::Cycles;
                 }
@@ -134,6 +136,7 @@ impl MenuState {
         match self.focus {
             MenuField::Mode => {
                 self.selected_mode = (self.selected_mode + 1) % MODES.len();
+                self.load_mode_defaults();
                 if !self.mode_uses_seconds() && matches!(self.focus, MenuField::Seconds) {
                     self.focus = MenuField::Cycles;
                 }
@@ -144,6 +147,22 @@ impl MenuState {
             MenuField::Cycles => {
                 self.cycles = self.cycles.saturating_add(1);
             }
+        }
+    }
+
+    fn load_mode_defaults(&mut self) {
+        let mode = self.mode();
+        if let Some(saved) = persistence::load_for_mode(mode) {
+            self.cycles = saved.cycles;
+            self.seconds = saved.seconds;
+        } else {
+            // No persistence yet: use mode-specific defaults.
+            self.cycles = 3;
+            self.seconds = match mode {
+                Mode::Box => 4,
+                Mode::Equal => 5,
+                Mode::FourSevenEight => 4, // fallback, not used
+            };
         }
     }
 
