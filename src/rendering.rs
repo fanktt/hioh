@@ -114,10 +114,7 @@ fn organic_inhale(progress: f64, total_width: usize) -> String {
             let dist = edge - pos;
 
             if dist >= 1.0 {
-                let shimmer = hash2d(sp + pos * 0.3, pos * 1.7) * 0.2 * fade;
-                let flicker = hash2d(sp * 0.5, pos * 0.8) * 0.1;
-                let density = (1.0 - shimmer + flicker).clamp(0.75, 1.0);
-                braille_char(density, i, sp)
+                braille_char(FULL_DENSITY, i, sp)
             } else {
                 // Partial or empty cell: overlay background stars so they
                 // appear in the tail and edge transition, not just far away.
@@ -144,9 +141,7 @@ fn organic_exhale(progress: f64, total_width: usize) -> String {
             let dist = edge - pos - dissolve;
 
             if dist >= 1.0 {
-                let flicker = hash2d(sp + 50.0, pos * 2.1) * 0.15 * fade;
-                let density = (1.0 - flicker).clamp(0.75, 1.0);
-                braille_char(density, i, sp)
+                braille_char(FULL_DENSITY, i, sp)
             } else {
                 // Partial or empty cell: overlay background stars.
                 let fill = dist.clamp(0.0, 1.0);

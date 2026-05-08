@@ -8,7 +8,7 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 
-use crate::cli::Mode;
+use crate::cli::{MAX_CYCLES, Mode};
 use crate::persistence;
 
 const MODES: &[(Mode, &str, &str, &str)] = &[
@@ -63,7 +63,7 @@ impl MenuState {
         Self {
             selected_mode,
             focus: MenuField::Mode,
-            cycles: defaults.cycles.max(1),
+            cycles: clamp_cycles(defaults.cycles),
             seconds: defaults.seconds.max(1),
         }
     }
@@ -145,7 +145,7 @@ impl MenuState {
                 self.seconds = self.seconds.saturating_add(1).max(1);
             }
             MenuField::Cycles => {
-                self.cycles = self.cycles.saturating_add(1);
+                self.cycles = clamp_cycles(self.cycles.saturating_add(1));
             }
         }
     }
@@ -153,7 +153,7 @@ impl MenuState {
     fn load_mode_defaults(&mut self) {
         let mode = self.mode();
         if let Some(saved) = persistence::load_for_mode(mode) {
-            self.cycles = saved.cycles;
+            self.cycles = clamp_cycles(saved.cycles);
             self.seconds = saved.seconds;
         } else {
             // No persistence yet: use mode-specific defaults.
@@ -173,6 +173,10 @@ impl MenuState {
             vec![MenuField::Mode, MenuField::Cycles]
         }
     }
+}
+
+fn clamp_cycles(cycles: u32) -> u32 {
+    cycles.clamp(1, MAX_CYCLES)
 }
 
 pub fn select_session(defaults: &MenuSelection, colors_enabled: bool) -> io::Result<MenuSelection> {

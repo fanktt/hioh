@@ -1,6 +1,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 pub const START_DELAY_SECONDS: u64 = 3;
+const PHASE_LABEL_WIDTH: usize = 6;
+const PROGRESS_BAR_INDENT: &str = "  ";
 
 pub fn countdown_values(seconds: u64) -> Vec<u64> {
     (1..=seconds).rev().collect()
@@ -28,6 +30,30 @@ pub fn is_pause_toggle_key_event(key: KeyEvent) -> bool {
 
 pub fn raw_line(text: impl std::fmt::Display) -> String {
     format!("{text}\r\n")
+}
+
+pub fn progress_bar_line(bar: impl std::fmt::Display) -> String {
+    raw_line(format_args!("{PROGRESS_BAR_INDENT}{bar}"))
+}
+
+pub fn aligned_phase_label(label: &str) -> String {
+    format!("{label:<PHASE_LABEL_WIDTH$}")
+}
+
+pub fn progress_bar_width_to_cycle(
+    mode_name: &str,
+    aligned_phase_label: &str,
+    remaining_seconds: u64,
+    current_cycle: u32,
+) -> usize {
+    let before_cycle = format!(
+        "[Mode: {mode_name}] [Phase: {aligned_phase_label} for {remaining_seconds}s] [Cycle: {current_cycle}/"
+    );
+    before_cycle
+        .chars()
+        .count()
+        .saturating_sub(PROGRESS_BAR_INDENT.chars().count())
+        .max(1)
 }
 
 pub fn bottom_anchor_row(terminal_height: u16, block_height: u16) -> u16 {

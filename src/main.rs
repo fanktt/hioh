@@ -18,8 +18,9 @@ use hioh::rendering::{
     Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
 };
 use hioh::session::{
-    START_DELAY_SECONDS, bottom_anchor_row, countdown_anchor_row, cycle_status_label,
-    is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key_event, raw_line,
+    START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
+    cycle_status_label, is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key_event,
+    progress_bar_line, progress_bar_width_to_cycle, raw_line,
 };
 
 fn main() -> io::Result<()> {
@@ -190,17 +191,24 @@ fn run_session(
                 let remaining_ms = total_ms.saturating_sub(elapsed_ms);
                 let remaining_seconds = remaining_ms.div_ceil(1_000);
                 let progress = (elapsed_ms as f64 / total_ms as f64).clamp(0.0, 1.0);
-                let bar = if options.plain {
-                    phase_plain_progress_bar(phase.kind(), progress, 32, direction)
-                } else {
-                    phase_progress_bar(phase.kind(), progress, 32, direction)
-                };
                 let label = if options.plain {
                     phase_accessible_label(phase.kind())
                 } else {
                     phase_label(phase.kind())
                 };
+                let aligned_label = aligned_phase_label(label);
                 let cycle_label = cycle_status_label(cycle, cycles, infinite, options.plain);
+                let bar_width = progress_bar_width_to_cycle(
+                    pattern.display_name(),
+                    &aligned_label,
+                    remaining_seconds,
+                    cycle,
+                );
+                let bar = if options.plain {
+                    phase_plain_progress_bar(phase.kind(), progress, bar_width, direction)
+                } else {
+                    phase_progress_bar(phase.kind(), progress, bar_width, direction)
+                };
 
                 // Flash the phase label for the first 600ms of a new phase.
                 let phase_color = if elapsed_ms < 600 {
@@ -225,7 +233,7 @@ fn run_session(
                 if options.colors_enabled {
                     execute!(stdout, SetForegroundColor(phase_color))?;
                 }
-                write!(stdout, "{label}")?;
+                write!(stdout, "{aligned_label}")?;
                 if options.colors_enabled {
                     execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
                 }
@@ -240,7 +248,7 @@ fn run_session(
                     execute!(stdout, ResetColor)?;
                 }
                 write!(stdout, "{}", raw_line(""))?;
-                write!(stdout, "{}", raw_line(format_args!("[{bar}]")))?;
+                write!(stdout, "{}", progress_bar_line(format_args!("{bar}")))?;
                 stdout.flush()?;
 
                 match session_action_requested()? {
@@ -330,7 +338,11 @@ fn show_elapsed(stdout: &mut impl Write, start: Instant, complete: bool) -> io::
     let (_, terminal_height) = terminal::size().unwrap_or((0, 0));
     let top_row = bottom_anchor_row(terminal_height, 2);
     execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, top_row))?;
-    let label = if complete { "Session complete." } else { "Session ended." };
+    let label = if complete {
+        "Session complete."
+    } else {
+        "Session ended."
+    };
     write!(stdout, "{}", raw_line(label))?;
     if mins > 0 {
         write!(

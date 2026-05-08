@@ -48,6 +48,12 @@ fn cli_rejects_zero_cycles() {
 }
 
 #[test]
+fn cli_rejects_cycles_above_nine() {
+    let result = Args::try_parse_from(["hioh", "box", "--cycles", "10"]);
+    assert!(result.is_err());
+}
+
+#[test]
 fn cli_rejects_zero_seconds() {
     let result = Args::try_parse_from(["hioh", "equal", "--seconds", "0"]);
     assert!(result.is_err());

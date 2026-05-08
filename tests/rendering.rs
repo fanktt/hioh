@@ -130,6 +130,25 @@ fn exhale_easing_is_fast_at_start() {
 }
 
 #[test]
+fn filled_inhale_and_exhale_cells_render_heavy() {
+    let inhale = phase_progress_bar(PhaseKind::Inhale, 0.75, 8, Direction::Forward);
+    for c in inhale.chars().take(3) {
+        assert!(
+            c == '⣿',
+            "filled inhale cells should be heavy, got: {inhale}"
+        );
+    }
+
+    let exhale = phase_progress_bar(PhaseKind::Exhale, 0.25, 8, Direction::Forward);
+    for c in exhale.chars().take(6) {
+        assert!(
+            c == '⣿',
+            "filled exhale cells should be heavy, got: {exhale}"
+        );
+    }
+}
+
+#[test]
 fn bar_length_always_equals_total_width() {
     for width in [1, 8, 16, 32] {
         for (kind, progress) in [

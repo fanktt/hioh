@@ -1,8 +1,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use hioh::session::{
-    START_DELAY_SECONDS, bottom_anchor_row, countdown_anchor_row, countdown_values,
-    cycle_status_label, is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key,
-    is_quit_key_event, raw_line,
+    START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
+    countdown_values, cycle_status_label, is_infinite_toggle_key_event, is_pause_toggle_key_event,
+    is_quit_key, is_quit_key_event, progress_bar_line, progress_bar_width_to_cycle, raw_line,
 };
 
 #[test]
@@ -84,6 +84,39 @@ fn cycle_status_label_shows_finite_or_infinite_limit() {
 #[test]
 fn raw_mode_lines_return_to_column_zero() {
     assert_eq!(raw_line("Phase: Hold"), "Phase: Hold\r\n");
+}
+
+#[test]
+fn progress_bar_line_does_not_add_brackets() {
+    assert_eq!(progress_bar_line("####----"), "  ####----\r\n");
+}
+
+#[test]
+fn phase_labels_pad_to_align_cycle_column() {
+    let labels = ["Inhale", "Exhale", "Hold"];
+    let cycle_columns: Vec<usize> = labels
+        .iter()
+        .map(|label| {
+            let line = format!(
+                "[Mode: Box] [Phase: {} for 1s] [Cycle: 1/1]",
+                aligned_phase_label(label)
+            );
+            line.find("[Cycle:").unwrap()
+        })
+        .collect();
+
+    assert!(cycle_columns.windows(2).all(|pair| pair[0] == pair[1]));
+    assert_eq!(aligned_phase_label("Hold"), "Hold  ");
+}
+
+#[test]
+fn progress_bar_width_extends_to_cycle_column() {
+    let label = aligned_phase_label("Inhale");
+    let width = progress_bar_width_to_cycle("Equal", &label, 5, 1);
+    let header = format!("[Mode: Equal] [Phase: {label} for 5s] [Cycle: 1/6]");
+    let cycle_progress_column = header.find("[Cycle: 1/").unwrap() + "[Cycle: 1/".len();
+
+    assert_eq!(2 + width, cycle_progress_column);
 }
 
 #[test]

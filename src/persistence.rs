@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::cli::Mode;
+use crate::cli::{MAX_CYCLES, Mode};
 use crate::menu::MenuSelection;
 
 pub fn load() -> Option<MenuSelection> {
@@ -119,7 +119,7 @@ fn parse(content: &str, mode: Mode) -> Option<MenuSelection> {
 
     Some(MenuSelection {
         mode,
-        cycles: cycles?.max(1),
+        cycles: cycles?.clamp(1, MAX_CYCLES),
         seconds: seconds?.max(1),
     })
 }
@@ -231,6 +231,13 @@ mod tests {
         assert_eq!(loaded.mode, Mode::Equal);
         assert_eq!(loaded.seconds, 5);
         assert_eq!(loaded.cycles, 2);
+    }
+
+    #[test]
+    fn parser_clamps_cycles_to_nine() {
+        let content = "last_mode=box\nbox_seconds=4\nbox_cycles=12\n";
+        let loaded = parse(content, Mode::Box).unwrap();
+        assert_eq!(loaded.cycles, 9);
     }
 
     #[test]
