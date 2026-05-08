@@ -8,6 +8,10 @@ pub fn countdown_values(seconds: u64) -> Vec<u64> {
     (1..=seconds).rev().collect()
 }
 
+pub fn countdown_start_line(remaining_seconds: u64) -> String {
+    format!("Exhale, starting in {remaining_seconds}...")
+}
+
 pub fn is_quit_key(key_code: KeyCode) -> bool {
     matches!(key_code, KeyCode::Char('q') | KeyCode::Char('Q'))
 }
@@ -77,4 +81,12 @@ pub fn cycle_status_label(
     };
 
     format!("{current_cycle}/{total}")
+}
+
+pub fn next_cycle_after_iteration(current_cycle: u32, restart_from_inhale: bool) -> u32 {
+    if restart_from_inhale {
+        current_cycle
+    } else {
+        current_cycle.saturating_add(1)
+    }
 }

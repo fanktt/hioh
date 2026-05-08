@@ -19,8 +19,9 @@ use hioh::rendering::{
 };
 use hioh::session::{
     START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
-    cycle_status_label, is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key_event,
-    progress_bar_line, progress_bar_width_to_cycle, raw_line,
+    countdown_start_line, cycle_status_label, is_infinite_toggle_key_event,
+    is_pause_toggle_key_event, is_quit_key_event, next_cycle_after_iteration, progress_bar_line,
+    progress_bar_width_to_cycle, raw_line,
 };
 
 fn main() -> io::Result<()> {
@@ -129,11 +130,7 @@ fn wait_before_start(seconds: u64, pattern: &Pattern, options: RenderOptions) ->
             execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
         }
         write!(stdout, "{}", raw_line(format_args!("{preview}")))?;
-        write!(
-            stdout,
-            "{}",
-            raw_line(format_args!("Starting in {remaining}..."))
-        )?;
+        write!(stdout, "{}", raw_line(countdown_start_line(remaining)))?;
         if options.colors_enabled {
             execute!(stdout, ResetColor)?;
         }
@@ -324,7 +321,7 @@ fn run_session(
                 break;
             }
         }
-        cycle += 1;
+        cycle = next_cycle_after_iteration(cycle, restart_from_inhale);
     }
 
     show_elapsed(&mut stdout, start, true)

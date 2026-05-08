@@ -1,14 +1,20 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use hioh::session::{
     START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
-    countdown_values, cycle_status_label, is_infinite_toggle_key_event, is_pause_toggle_key_event,
-    is_quit_key, is_quit_key_event, progress_bar_line, progress_bar_width_to_cycle, raw_line,
+    countdown_start_line, countdown_values, cycle_status_label, is_infinite_toggle_key_event,
+    is_pause_toggle_key_event, is_quit_key, is_quit_key_event, next_cycle_after_iteration,
+    progress_bar_line, progress_bar_width_to_cycle, raw_line,
 };
 
 #[test]
 fn start_countdown_waits_three_seconds() {
     assert_eq!(START_DELAY_SECONDS, 3);
     assert_eq!(countdown_values(START_DELAY_SECONDS), vec![3, 2, 1]);
+}
+
+#[test]
+fn countdown_start_line_begins_with_exhale() {
+    assert_eq!(countdown_start_line(3), "Exhale, starting in 3...");
 }
 
 #[test]
@@ -79,6 +85,16 @@ fn cycle_status_label_shows_finite_or_infinite_limit() {
     assert_eq!(cycle_status_label(2, 3, false, false), "2/3");
     assert_eq!(cycle_status_label(2, 3, true, false), "2/∞");
     assert_eq!(cycle_status_label(2, 3, true, true), "2/inf");
+}
+
+#[test]
+fn resume_from_pause_restarts_same_cycle() {
+    assert_eq!(next_cycle_after_iteration(2, true), 2);
+}
+
+#[test]
+fn completed_cycle_advances_to_next_cycle() {
+    assert_eq!(next_cycle_after_iteration(2, false), 3);
 }
 
 #[test]
