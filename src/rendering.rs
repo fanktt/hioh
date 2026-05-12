@@ -116,11 +116,11 @@ fn organic_inhale(progress: f64, total_width: usize) -> String {
             if dist >= 1.0 {
                 braille_char(FULL_DENSITY, i, sp)
             } else {
-                // Partial or empty cell: overlay background stars so they
-                // appear in the tail and edge transition, not just far away.
+                // Partial or empty cell: static background dots — fixed density AND
+                // fixed Braille seed so dot arrangement never changes between frames.
                 let fill = dist.clamp(0.0, 1.0);
-                let density = fill.max(background_twinkle(pos, sp));
-                braille_char(density, i, sp)
+                let density = fill.max(background_twinkle(pos, 0.0));
+                braille_char(density, i, 0.0)
             }
         })
         .collect()
@@ -143,10 +143,11 @@ fn organic_exhale(progress: f64, total_width: usize) -> String {
             if dist >= 1.0 {
                 braille_char(FULL_DENSITY, i, sp)
             } else {
-                // Partial or empty cell: overlay background stars.
+                // Partial or empty cell: static background dots — fixed density AND
+                // fixed Braille seed so dot arrangement never changes between frames.
                 let fill = dist.clamp(0.0, 1.0);
-                let density = fill.max(background_twinkle(pos, sp));
-                braille_char(density, i, sp)
+                let density = fill.max(background_twinkle(pos, 0.0));
+                braille_char(density, i, 0.0)
             }
         })
         .collect()
@@ -186,11 +187,13 @@ fn hold_full_ripple(progress: f64, total_width: usize) -> String {
 }
 
 fn hold_empty_rest(progress: f64, total_width: usize) -> String {
-    let sp = slow_progress(progress, 3);
+    // During HoldEmpty the empty-area blocks animate at a gentle pace
+    // (6 discrete steps per phase) so they move without being frantic.
+    let hp = slow_progress(progress, 6);
     (0..total_width)
         .map(|i| {
             let pos = i as f64;
-            braille_char(background_twinkle(pos, sp), i, sp)
+            braille_char(background_twinkle(pos, hp), i, hp)
         })
         .collect()
 }

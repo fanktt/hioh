@@ -18,8 +18,8 @@ use hioh::rendering::{
     Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
 };
 use hioh::session::{
-    START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
-    countdown_start_line, cycle_status_label, is_infinite_toggle_key_event,
+    START_DELAY_SECONDS, active_elapsed, aligned_phase_label, bottom_anchor_row,
+    countdown_anchor_row, countdown_start_line, cycle_status_label, is_infinite_toggle_key_event,
     is_pause_toggle_key_event, is_quit_key_event, next_cycle_after_iteration, progress_bar_line,
     progress_bar_width_to_cycle, raw_line,
 };
@@ -170,6 +170,7 @@ fn run_session(
     let mut stdout = io::stdout();
     let phases = pattern.phases();
     let start = Instant::now();
+    let mut paused_duration = Duration::ZERO;
     let mut infinite = options.infinite;
     let mut cycle = 1;
 
@@ -250,21 +251,24 @@ fn run_session(
 
                 match session_action_requested()? {
                     SessionAction::Quit => {
-                        show_elapsed(&mut stdout, start, false)?;
+                        show_elapsed(&mut stdout, start, paused_duration, false)?;
                         return Ok(());
                     }
                     SessionAction::ToggleInfinite => infinite = !infinite,
                     SessionAction::TogglePause => {
-                        match pause_session(
+                        let pause_start = Instant::now();
+                        let pause_outcome = pause_session(
                             &mut stdout,
                             pattern,
                             cycle,
                             cycles,
                             &mut infinite,
                             options,
-                        )? {
+                        )?;
+                        paused_duration += pause_start.elapsed();
+                        match pause_outcome {
                             PauseOutcome::Quit => {
-                                show_elapsed(&mut stdout, start, false)?;
+                                show_elapsed(&mut stdout, start, paused_duration, false)?;
                                 return Ok(());
                             }
                             PauseOutcome::Resume => {
@@ -289,21 +293,24 @@ fn run_session(
                 if sleep_ms > 0 {
                     match sleep_or_session_action(Duration::from_millis(sleep_ms))? {
                         SessionAction::Quit => {
-                            show_elapsed(&mut stdout, start, false)?;
+                            show_elapsed(&mut stdout, start, paused_duration, false)?;
                             return Ok(());
                         }
                         SessionAction::ToggleInfinite => infinite = !infinite,
                         SessionAction::TogglePause => {
-                            match pause_session(
+                            let pause_start = Instant::now();
+                            let pause_outcome = pause_session(
                                 &mut stdout,
                                 pattern,
                                 cycle,
                                 cycles,
                                 &mut infinite,
                                 options,
-                            )? {
+                            )?;
+                            paused_duration += pause_start.elapsed();
+                            match pause_outcome {
                                 PauseOutcome::Quit => {
-                                    show_elapsed(&mut stdout, start, false)?;
+                                    show_elapsed(&mut stdout, start, paused_duration, false)?;
                                     return Ok(());
                                 }
                                 PauseOutcome::Resume => {
@@ -324,11 +331,16 @@ fn run_session(
         cycle = next_cycle_after_iteration(cycle, restart_from_inhale);
     }
 
-    show_elapsed(&mut stdout, start, true)
+    show_elapsed(&mut stdout, start, paused_duration, true)
 }
 
-fn show_elapsed(stdout: &mut impl Write, start: Instant, complete: bool) -> io::Result<()> {
-    let elapsed = start.elapsed();
+fn show_elapsed(
+    stdout: &mut impl Write,
+    start: Instant,
+    paused_duration: Duration,
+    complete: bool,
+) -> io::Result<()> {
+    let elapsed = active_elapsed(start.elapsed(), paused_duration);
     let mins = elapsed.as_secs() / 60;
     let secs = elapsed.as_secs() % 60;
 

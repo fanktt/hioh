@@ -1,10 +1,11 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use hioh::session::{
-    START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
-    countdown_start_line, countdown_values, cycle_status_label, is_infinite_toggle_key_event,
-    is_pause_toggle_key_event, is_quit_key, is_quit_key_event, next_cycle_after_iteration,
-    progress_bar_line, progress_bar_width_to_cycle, raw_line,
+    START_DELAY_SECONDS, active_elapsed, aligned_phase_label, bottom_anchor_row,
+    countdown_anchor_row, countdown_start_line, countdown_values, cycle_status_label,
+    is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key, is_quit_key_event,
+    next_cycle_after_iteration, progress_bar_line, progress_bar_width_to_cycle, raw_line,
 };
+use std::time::Duration;
 
 #[test]
 fn start_countdown_waits_three_seconds() {
@@ -95,6 +96,14 @@ fn resume_from_pause_restarts_same_cycle() {
 #[test]
 fn completed_cycle_advances_to_next_cycle() {
     assert_eq!(next_cycle_after_iteration(2, false), 3);
+}
+
+#[test]
+fn active_elapsed_excludes_paused_duration() {
+    assert_eq!(
+        active_elapsed(Duration::from_secs(10), Duration::from_secs(4)),
+        Duration::from_secs(6)
+    );
 }
 
 #[test]
