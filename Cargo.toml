@@ -3,6 +3,11 @@ name = "hioh"
 version = "0.1.0"
 edition = "2024"
 
+[workspace]
+members = [".", "crates/core"]
+resolver = "3"
+
 [dependencies]
 clap = { version = "4.6.1", features = ["derive"] }
 crossterm = "0.29.0"
+hioh-core = { path = "crates/core" }

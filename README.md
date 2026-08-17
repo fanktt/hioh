@@ -80,3 +80,14 @@ cargo fmt --check
 cargo test
 cargo clippy --all-targets -- -D warnings
 ```
+
+The platform-neutral `hioh-core` crate lives under `crates/core/`. It contains
+the breathing patterns, cycles, phases, and pure renderers without terminal or
+native event dependencies. After installing the WebAssembly target, verify its
+native tests and WebAssembly test build with:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo test -p hioh-core
+cargo test -p hioh-core --target wasm32-unknown-unknown --no-run
+```

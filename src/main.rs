@@ -11,12 +11,12 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 use hioh::cli::{Args, Mode};
-use hioh::menu::{MenuSelection, select_session};
-use hioh::patterns::Pattern;
-use hioh::persistence;
-use hioh::rendering::{
+use hioh::core::patterns::Pattern;
+use hioh::core::rendering::{
     Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
 };
+use hioh::menu::{MenuSelection, select_session};
+use hioh::persistence;
 use hioh::session::{
     START_DELAY_SECONDS, active_elapsed, aligned_phase_label, bottom_anchor_row,
     countdown_anchor_row, countdown_start_line, cycle_status_label, is_infinite_toggle_key_event,

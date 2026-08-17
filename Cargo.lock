@@ -199,7 +199,12 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "crossterm",
+ "hioh-core",
 ]
+
+[[package]]
+name = "hioh-core"
+version = "0.1.0"
 
 [[package]]
 name = "is_terminal_polyfill"
