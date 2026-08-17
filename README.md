@@ -91,3 +91,17 @@ rustup target add wasm32-unknown-unknown
 cargo test -p hioh-core
 cargo test -p hioh-core --target wasm32-unknown-unknown --no-run
 ```
+
+The first browser experience lives under `web/`. Install `wasm-pack`, then build
+or run its static preview with:
+
+```bash
+cargo install wasm-pack --locked
+cd web
+pnpm install
+pnpm build
+pnpm test:e2e
+```
+
+The browser app is backend-free: xterm.js handles terminal input and display,
+while the wasm-bindgen adapter advances the shared deterministic core.

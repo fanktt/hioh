@@ -1,0 +1,12 @@
+[package]
+name = "hioh-web"
+version = "0.1.0"
+edition = "2024"
+description = "WebAssembly adapter for the hioh breathing session core"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+hioh-core = { path = "../core" }
+wasm-bindgen = "0.2"
