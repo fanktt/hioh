@@ -12,10 +12,26 @@ pub struct WebSession {
 #[wasm_bindgen]
 impl WebSession {
     #[wasm_bindgen(constructor)]
-    pub fn new_box(cycles: u32, seconds: u32) -> Result<WebSession, JsValue> {
-        BreathingSession::new(Pattern::box_breath(seconds as u64), cycles, false)
+    pub fn new(pattern: &str, cycles: u32, seconds: &str) -> Result<WebSession, JsValue> {
+        let seconds = parse_seconds(seconds)?;
+        let pattern = match pattern {
+            "box" => Pattern::box_breath(seconds),
+            "equal" => Pattern::equal(seconds),
+            "four-seven-eight" | "478" => Pattern::four_seven_eight(),
+            _ => return Err(JsValue::from_str("unknown breathing pattern")),
+        };
+
+        BreathingSession::new(pattern, cycles, false)
             .map(|inner| WebSession { inner })
             .map_err(session_error)
+    }
+
+    pub fn new_box(cycles: u32, seconds: u32) -> Result<WebSession, JsValue> {
+        Self::new("box", cycles, &seconds.to_string())
+    }
+
+    pub fn pattern_label(&self) -> String {
+        self.inner.pattern().display_name().to_owned()
     }
 
     pub fn advance_to(&mut self, host_time_ms: f64, action: &str) {
@@ -87,6 +103,12 @@ fn parse_action(action: &str) -> SessionAction {
         "quit" => SessionAction::Quit,
         _ => SessionAction::None,
     }
+}
+
+fn parse_seconds(seconds: &str) -> Result<u64, JsValue> {
+    seconds
+        .parse()
+        .map_err(|_| JsValue::from_str("invalid breathing duration"))
 }
 
 fn session_error(error: SessionError) -> JsValue {

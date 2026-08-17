@@ -1,0 +1,86 @@
+import { expect, test } from "@playwright/test";
+import {
+  PREFERENCES_STORAGE_KEY,
+  defaultPreferences,
+  loadPreferences,
+  savePreferences,
+  type StorageLike,
+} from "../src/preferences";
+
+class MemoryStorage implements StorageLike {
+  value: string | null = null;
+
+  getItem(key: string): string | null {
+    expect(key).toBe(PREFERENCES_STORAGE_KEY);
+    return this.value;
+  }
+
+  setItem(key: string, value: string): void {
+    expect(key).toBe(PREFERENCES_STORAGE_KEY);
+    this.value = value;
+  }
+}
+
+test("preferences round-trip the selected pattern and every pattern setting", () => {
+  const storage = new MemoryStorage();
+  const preferences = defaultPreferences();
+
+  savePreferences(
+    {
+      pattern: "equal",
+      settings: {
+        ...preferences.settings,
+        box: { seconds: 8n, cycles: 2 },
+        equal: { seconds: 6n, cycles: 4 },
+      },
+    },
+    storage,
+  );
+
+  expect(loadPreferences(storage)).toEqual({
+    pattern: "equal",
+    settings: {
+      box: { seconds: 8n, cycles: 2 },
+      equal: { seconds: 6n, cycles: 4 },
+      "four-seven-eight": { seconds: 4n, cycles: 3 },
+    },
+  });
+});
+
+test("preferences recover from malformed and out-of-range storage", () => {
+  const storage = new MemoryStorage();
+  storage.value = JSON.stringify({
+    pattern: "not-a-pattern",
+    settings: {
+      box: { seconds: 0, cycles: 100 },
+      equal: { seconds: 2.5, cycles: "many" },
+      "four-seven-eight": { seconds: Number.MAX_VALUE, cycles: -2 },
+    },
+  });
+
+  expect(loadPreferences(storage)).toEqual({
+    pattern: "box",
+    settings: {
+      box: { seconds: 1n, cycles: 9 },
+      equal: { seconds: 5n, cycles: 3 },
+      "four-seven-eight": { seconds: 2n ** 64n - 1n, cycles: 1 },
+    },
+  });
+
+  storage.value = "not json";
+  expect(loadPreferences(storage)).toEqual(defaultPreferences());
+});
+
+test("storage failures do not prevent safe defaults", () => {
+  const storage: StorageLike = {
+    getItem: () => {
+      throw new Error("storage unavailable");
+    },
+    setItem: () => {
+      throw new Error("storage unavailable");
+    },
+  };
+
+  expect(loadPreferences(storage)).toEqual(defaultPreferences());
+  expect(() => savePreferences(defaultPreferences(), storage)).not.toThrow();
+});

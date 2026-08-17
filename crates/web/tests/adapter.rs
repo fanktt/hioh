@@ -2,7 +2,7 @@ use hioh_web::WebSession;
 
 #[test]
 fn wasm_adapter_exposes_a_complete_box_session() {
-    let mut session = WebSession::new_box(1, 1).expect("valid Box session");
+    let mut session = WebSession::new("box", 1, "1").expect("valid Box session");
 
     assert_eq!(session.status(), "running");
     assert_eq!(session.phase_label(), "Inhale");
@@ -15,4 +15,15 @@ fn wasm_adapter_exposes_a_complete_box_session() {
     session.advance_to(4_000.0, "");
     assert_eq!(session.status(), "completed");
     assert_eq!(session.active_elapsed_ms(), 4_000.0);
+}
+
+#[test]
+fn wasm_adapter_exposes_equal_and_fixed_four_seven_eight_patterns() {
+    let equal = WebSession::new("equal", 1, "2").expect("valid Equal session");
+    assert_eq!(equal.pattern_label(), "Equal");
+    assert_eq!(equal.phase_seconds(), 2);
+
+    let fixed = WebSession::new("four-seven-eight", 1, "99").expect("valid 4-7-8 session");
+    assert_eq!(fixed.pattern_label(), "4-7-8");
+    assert_eq!(fixed.phase_seconds(), 4);
 }

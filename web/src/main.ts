@@ -3,11 +3,16 @@ import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import {
   adjustMenu,
+  currentPatternSettings,
   createMenuState,
+  menuPreferences,
   moveMenuFocus,
+  patternOption,
+  selectPattern,
   type MenuField,
   type MenuState,
 } from "./menu";
+import { loadPreferences, savePreferences } from "./preferences";
 import init, { WebSession } from "./wasm/hioh_web";
 import "./style.css";
 
@@ -15,6 +20,7 @@ type Screen = "menu" | "session" | "summary";
 
 type SessionView = {
   status: string;
+  patternLabel: string;
   cycle: number;
   totalCycles: number;
   phaseLabel: string;
@@ -65,7 +71,7 @@ terminal.focus();
 
 const testMode = new URLSearchParams(window.location.search).has("test");
 const timeScale = testMode ? 20 : 1;
-let menuState: MenuState = createMenuState();
+let menuState: MenuState = createMenuState(loadPreferences());
 let screen: Screen = "menu";
 let session: WebSession | null = null;
 let sessionStartedAt = 0;
@@ -91,6 +97,8 @@ function renderMenu(): void {
   screen = "menu";
   clearTerminal();
   const focus = menuState.focus;
+  const option = patternOption(menuState.pattern);
+  const settings = currentPatternSettings(menuState);
   const field = (name: MenuField, label: string, value: string): string => {
     const active = focus === name;
     return `${active ? style(">", "36;1") : " "} ${active ? style(label, "36;1") : label}: ${active ? style(value, "37;1") : value}`;
@@ -101,25 +109,34 @@ function renderMenu(): void {
     style("  h i o h", "36;1"),
     style("  breathing in terminal", "90"),
     "",
-    field("pattern", "Pattern", `< ${menuState.pattern} >`),
-    style("    inhale  -  hold  -  exhale  -  hold", "90"),
+    field("pattern", "Pattern", `< ${option.label} >`),
+    style(`    ${option.phases}`, "90"),
     "",
-    field("seconds", "Duration", `${menuState.seconds} s`),
-    field("cycles", "Cycles", `${menuState.cycles}`),
+    ...(option.usesDuration
+      ? [field("seconds", "Duration", `${settings.seconds} s`)]
+      : [style("  Duration: fixed 4s / 7s / 8s", "90")]),
+    field("cycles", "Cycles", `${settings.cycles}`),
     "",
-    style("  A calm four-phase pattern for a steady breath.", "90"),
+    style(`  ${option.description}.`, "90"),
     "",
     style("  up/down move focus   left/right adjust", "90"),
     style("  Enter start          q quit", "90"),
     "",
   ]);
-  setStatus("Hioh menu ready. Box Breathing is selected.", "menu");
+  const settingSummary = option.usesDuration
+    ? `${settings.seconds}s; ${settings.cycles} Cycles`
+    : `fixed timing; ${settings.cycles} Cycles`;
+  setStatus(
+    `Hioh menu ready. ${option.label} Breathing Pattern selected. ${settingSummary}.`,
+    "menu",
+  );
   terminal.focus();
 }
 
 function readSessionView(activeSession: WebSession): SessionView {
   return {
     status: activeSession.status(),
+    patternLabel: activeSession.pattern_label(),
     cycle: activeSession.cycle(),
     totalCycles: activeSession.total_cycles(),
     phaseLabel: activeSession.phase_label(),
@@ -143,7 +160,7 @@ function renderSession(view: SessionView): void {
   writeLines([
     "",
     style("  h i o h", "36;1"),
-    style(`  ${stateLabel}  ·  Box Breathing`, "90"),
+    style(`  ${stateLabel}  ·  ${view.patternLabel} Breathing`, "90"),
     "",
     `  Phase: ${style(phaseLabel, "37;1")}`,
     `  Cycle: ${style(cycleLabel, "36;1")}`,
@@ -189,7 +206,8 @@ function renderSummary(view: SessionView): void {
 }
 
 function startSession(): void {
-  session = new WebSession(menuState.cycles, menuState.seconds);
+  const settings = currentPatternSettings(menuState);
+  session = new WebSession(menuState.pattern, settings.cycles, settings.seconds.toString());
   sessionStartedAt = performance.now();
   screen = "session";
   renderSession(readSessionView(session));
@@ -212,8 +230,13 @@ function handleMenuKey(key: string): void {
     menuState = moveMenuFocus(menuState, "previous");
   } else if (key === "ArrowLeft" || key === "ArrowRight") {
     const direction: 1 | -1 = key === "ArrowRight" ? 1 : -1;
-    menuState = adjustMenu(menuState, direction);
+    menuState =
+      menuState.focus === "pattern"
+        ? selectPattern(menuState, direction)
+        : adjustMenu(menuState, direction);
+    savePreferences(menuPreferences(menuState));
   } else if (key === "Enter") {
+    savePreferences(menuPreferences(menuState));
     startSession();
     return;
   } else if (key.toLowerCase() === "q" || key === "Escape") {
