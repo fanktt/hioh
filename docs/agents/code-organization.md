@@ -1,0 +1,26 @@
+# Code organization and conventions
+
+## Module map
+
+- `src/main.rs`: binary entry point and session loop.
+- `src/lib.rs`: reusable modules exposed to integration tests.
+- `src/cli.rs`: `clap` command-line arguments and modes.
+- `src/menu.rs`: interactive no-argument mode picker and editable session options.
+- `src/patterns.rs`: breathing phases and pattern sequences.
+- `src/persistence.rs`: per-mode menu defaults in the user config file.
+- `src/rendering.rs`: pure Braille rendering helpers for labels, progress bars, and direction-aware inhale/exhale output.
+- `src/session.rs`: testable session helpers such as countdown values, quit-key detection, and raw-mode line endings.
+
+## Design rules
+
+- Keep terminal I/O thin in `main.rs` and `menu.rs`.
+- Put behavior that can be tested without a terminal in library modules, especially `patterns`, `rendering`, `session`, menu state transitions, and persistence parsing.
+- Model breathing holds explicitly as `HoldFull` and `HoldEmpty`, even though both render as the user-facing label `Hold`. Preserve the distinction so post-inhale and post-exhale holds can animate differently.
+- Menu persistence writes to `$HOME/.config/hioh/last` and stores `last_mode` plus per-mode `*_seconds` and `*_cycles` keys. Do not add an external config dependency unless the storage format changes deliberately.
+
+## Rust style
+
+- Use `rustfmt`; do not hand-align code.
+- Use `snake_case` for functions, variables, and module files; use `PascalCase` for types and enum variants.
+
+The files under `docs/superpowers/` are historical design context. Check the current implementation and current guidance before treating them as authoritative.
