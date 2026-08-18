@@ -477,7 +477,11 @@ function frame(now: number): void {
 async function bootstrap(): Promise<void> {
   setStatus("Loading hioh…", "loading");
   try {
-    const wasmBuildUrl = `${wasmUrl}?hioh_build=${encodeURIComponent(__HIOH_BUILD_ID__)}`;
+    const navigationId =
+      new URLSearchParams(window.location.search).get("hioh_navigation") ?? "boot";
+    const wasmBuildUrl = `${wasmUrl}?hioh_build=${encodeURIComponent(
+      __HIOH_BUILD_ID__,
+    )}&hioh_navigation=${encodeURIComponent(navigationId)}`;
     await init(wasmBuildUrl);
     renderMenu();
     window.requestAnimationFrame(frame);
