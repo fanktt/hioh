@@ -105,3 +105,39 @@ pnpm test:e2e
 
 The browser app is backend-free: xterm.js handles terminal input and display,
 while the wasm-bindgen adapter advances the shared deterministic core.
+
+### Run locally
+
+Run a short native CLI session:
+
+```bash
+cargo run -- box --cycles 1 --seconds 1 --tick-ms 50
+```
+
+Run the browser app with Vite:
+
+```bash
+cd web
+pnpm install # first time only
+pnpm dev
+```
+
+Open the URL printed by Vite, usually `http://localhost:5173/`. Add
+`?test=1` to the URL for an accelerated browser session when manually testing
+session controls.
+
+To preview the production browser build locally:
+
+```bash
+cd web
+pnpm build
+pnpm preview --host 127.0.0.1
+```
+
+Open `http://127.0.0.1:4173/`. The full browser verification command builds the
+app and runs the Playwright smoke tests:
+
+```bash
+cd web
+pnpm test:e2e
+```
