@@ -83,21 +83,17 @@ test("menu values follow native bounds and fixed patterns skip duration", () => 
   expect(state.focus).toBe("cycles");
 });
 
-test("menu exposes a persistent Plain preference", () => {
+test("menu exposes only pattern, duration, and cycle fields", () => {
   let state = createMenuState();
 
   state = moveMenuFocus(state, "next");
+  expect(state.focus).toBe("seconds");
   state = moveMenuFocus(state, "next");
+  expect(state.focus).toBe("cycles");
   state = moveMenuFocus(state, "next");
-  expect(state.focus).toBe("plain");
-  expect(state.plain).toBe(false);
-  expect(state.plainOverride).toBe(false);
+  expect(state.focus).toBe("cycles");
 
-  state = adjustMenu(state, 1);
-  expect(state.plain).toBe(true);
-  expect(state.plainOverride).toBe(true);
-  expect(menuPreferences(state).plain).toBe(true);
-
-  state = adjustMenu(state, -1);
-  expect(state.plain).toBe(false);
+  state = { ...state, pattern: "four-seven-eight" };
+  state = moveMenuFocus(state, "previous");
+  expect(state.focus).toBe("pattern");
 });

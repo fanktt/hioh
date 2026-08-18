@@ -14,8 +14,6 @@ export type PatternSettings = Readonly<{
 export type MenuPreferences = Readonly<{
   pattern: BreathingPattern;
   settings: Readonly<Record<BreathingPattern, PatternSettings>>;
-  plain: boolean;
-  plainOverride: boolean;
 }>;
 
 export interface StorageLike {
@@ -23,56 +21,40 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-export function defaultPreferences(
-  reducedMotion = prefersReducedMotion(),
-): MenuPreferences {
+export function defaultPreferences(): MenuPreferences {
   return {
     pattern: "box",
     settings: defaultSettings(),
-    plain: reducedMotion,
-    plainOverride: false,
   };
 }
 
-export function normalizePreferences(
-  value: unknown,
-  reducedMotion = prefersReducedMotion(),
-): MenuPreferences {
-  const defaults = defaultPreferences(reducedMotion);
+export function normalizePreferences(value: unknown): MenuPreferences {
+  const defaults = defaultPreferences();
   if (!isRecord(value)) {
     return defaults;
   }
 
   const settingsValue = isRecord(value.settings) ? value.settings : {};
-  const plainValue = typeof value.plain === "boolean" ? value.plain : undefined;
-  const plainOverride =
-    plainValue !== undefined &&
-    (typeof value.plainOverride === "boolean" ? value.plainOverride : true);
   return {
     pattern: isBreathingPattern(value.pattern) ? value.pattern : defaults.pattern,
     settings: normalizeAllSettings(settingsValue, defaults.settings),
-    plain: plainOverride && plainValue !== undefined ? plainValue : defaults.plain,
-    plainOverride,
   };
 }
 
-export function loadPreferences(
-  storage?: StorageLike,
-  reducedMotion = prefersReducedMotion(),
-): MenuPreferences {
+export function loadPreferences(storage?: StorageLike): MenuPreferences {
   const target = storage ?? browserStorage();
   if (!target) {
-    return defaultPreferences(reducedMotion);
+    return defaultPreferences();
   }
 
   try {
     const encoded = target.getItem(PREFERENCES_STORAGE_KEY);
     if (!encoded) {
-      return defaultPreferences(reducedMotion);
+      return defaultPreferences();
     }
-    return normalizePreferences(JSON.parse(encoded) as unknown, reducedMotion);
+    return normalizePreferences(JSON.parse(encoded) as unknown);
   } catch {
-    return defaultPreferences(reducedMotion);
+    return defaultPreferences();
   }
 }
 
@@ -90,7 +72,6 @@ export function savePreferences(
     const encoded = {
       pattern: normalized.pattern,
       settings: serializeAllSettings(normalized.settings),
-      ...(normalized.plainOverride ? { plain: normalized.plain } : {}),
     };
     target.setItem(
       PREFERENCES_STORAGE_KEY,
@@ -206,12 +187,4 @@ function browserStorage(): StorageLike | null {
   } catch {
     return null;
   }
-}
-
-export function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
 }

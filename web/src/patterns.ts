@@ -34,3 +34,15 @@ export type PatternOption = (typeof patternOptions)[number];
 export function patternOption(pattern: BreathingPattern): PatternOption {
   return patternOptions.find((option) => option.id === pattern) ?? patternOptions[0];
 }
+
+export function patternPreview(pattern: BreathingPattern, seconds: bigint): string {
+  if (pattern === "four-seven-eight") {
+    return "Inhale(4) - Hold(7) - Exhale(8)";
+  }
+
+  const option = patternOption(pattern);
+  return option.phases
+    .split(" - ")
+    .map((phase) => `${phase.charAt(0).toUpperCase() + phase.slice(1)}(${seconds})`)
+    .join(" - ");
+}

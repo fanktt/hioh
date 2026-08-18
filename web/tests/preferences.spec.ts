@@ -33,8 +33,6 @@ test("preferences round-trip the selected pattern and every pattern setting", ()
         box: { seconds: 8n, cycles: 2 },
         equal: { seconds: 6n, cycles: 4 },
       },
-      plain: false,
-      plainOverride: false,
     },
     storage,
   );
@@ -46,8 +44,6 @@ test("preferences round-trip the selected pattern and every pattern setting", ()
       equal: { seconds: 6n, cycles: 4 },
       "four-seven-eight": { seconds: 4n, cycles: 3 },
     },
-    plain: false,
-    plainOverride: false,
   });
 });
 
@@ -69,8 +65,6 @@ test("preferences recover from malformed and out-of-range storage", () => {
       equal: { seconds: 5n, cycles: 3 },
       "four-seven-eight": { seconds: 2n ** 64n - 1n, cycles: 1 },
     },
-    plain: false,
-    plainOverride: false,
   });
 
   storage.value = "not json";
@@ -91,24 +85,14 @@ test("storage failures do not prevent safe defaults", () => {
   expect(() => savePreferences(defaultPreferences(), storage)).not.toThrow();
 });
 
-test("reduced-motion defaults to Plain until a saved override is present", () => {
+test("legacy stored Plain values do not affect loaded preferences", () => {
   const storage = new MemoryStorage();
+  storage.value = JSON.stringify({
+    pattern: "box",
+    settings: {},
+    plain: true,
+    plainOverride: true,
+  });
 
-  expect(defaultPreferences(true).plain).toBe(true);
-  expect(loadPreferences(storage, true).plain).toBe(true);
-
-  savePreferences(
-    { ...defaultPreferences(true), plain: false, plainOverride: true },
-    storage,
-  );
-  expect(loadPreferences(storage, true).plain).toBe(false);
-});
-
-test("does not persist an untouched system Plain default as an override", () => {
-  const storage = new MemoryStorage();
-
-  savePreferences(defaultPreferences(true), storage);
-
-  expect(loadPreferences(storage, false).plain).toBe(false);
-  expect(loadPreferences(storage, false).plainOverride).toBe(false);
+  expect(loadPreferences(storage)).toEqual(defaultPreferences());
 });

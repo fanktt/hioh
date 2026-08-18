@@ -1,22 +1,12 @@
 import { expect, test } from "@playwright/test";
-import {
-  PLAIN_RENDER_INTERVAL_MS,
-  shouldRenderPlainSession,
-} from "../src/session-rendering";
+import { PHASE_FLASH_MS, phaseLabelStyleCode } from "../src/session-rendering";
 
-test("plain sessions wait one second between running updates", () => {
-  expect(
-    shouldRenderPlainSession(0, PLAIN_RENDER_INTERVAL_MS - 1, "", "running"),
-  ).toBe(false);
-  expect(
-    shouldRenderPlainSession(0, PLAIN_RENDER_INTERVAL_MS, "", "running"),
-  ).toBe(true);
-});
-
-test("plain sessions render actions and terminal states immediately", () => {
-  expect(shouldRenderPlainSession(900, 901, "pause", "paused")).toBe(true);
-  expect(shouldRenderPlainSession(900, 901, "resize", "running")).toBe(true);
-  expect(shouldRenderPlainSession(900, 901, "", "paused")).toBe(false);
-  expect(shouldRenderPlainSession(900, 901, "", "completed")).toBe(true);
-  expect(shouldRenderPlainSession(900, 901, "", "quit")).toBe(true);
+test("phase label style flashes for the first 600 ms and returns to subdued", () => {
+  expect(phaseLabelStyleCode(0)).toBe("90");
+  expect(phaseLabelStyleCode(150)).toBe("97;1");
+  expect(phaseLabelStyleCode(300)).toBe("97;1");
+  expect(phaseLabelStyleCode(450)).toBe("97;1");
+  expect(phaseLabelStyleCode(PHASE_FLASH_MS - 1)).toBe("90");
+  expect(phaseLabelStyleCode(PHASE_FLASH_MS)).toBe("90");
+  expect(phaseLabelStyleCode(PHASE_FLASH_MS + 100)).toBe("90");
 });

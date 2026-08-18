@@ -12,15 +12,15 @@ import {
   type MenuField,
   type MenuState,
 } from "./menu";
+import { patternPreview } from "./patterns";
 import { loadPreferences, savePreferences } from "./preferences";
-import { shouldRenderPlainSession } from "./session-rendering";
+import { phaseLabelStyleCode } from "./session-rendering";
 import init, { WebSession } from "./wasm/hioh_web";
 import "./style.css";
 
-type Screen = "menu" | "session" | "summary" | "exited";
+type Screen = "menu" | "countdown" | "session" | "summary" | "exited";
 
 type SessionView = {
-  plain: boolean;
   status: string;
   patternLabel: string;
   cycle: number;
@@ -34,6 +34,13 @@ type SessionView = {
   activeElapsedMs: number;
   progressBar: string;
 };
+
+type CountdownState = {
+  startedAt: number;
+  remaining: number;
+};
+
+const START_DELAY_SECONDS = 3;
 
 const terminalElement = document.querySelector<HTMLDivElement>("#terminal");
 const statusElement = document.querySelector<HTMLParagraphElement>("#app-status");
@@ -68,7 +75,7 @@ let menuState: MenuState = createMenuState(loadPreferences());
 
 const terminal = new Terminal({
   convertEol: true,
-  cursorBlink: !menuState.plain,
+  cursorBlink: false,
   cursorStyle: "bar",
   fontSize: 16,
   lineHeight: 1.35,
@@ -89,6 +96,17 @@ const terminal = new Terminal({
     brightBlack: "#607086",
   },
 });
+
+if (testMode) {
+  const originalWrite = terminal.write.bind(terminal);
+  const writeLog: string[] = [];
+  terminal.write = (data: string | Uint8Array) => {
+    writeLog.push(typeof data === "string" ? data : "[binary]");
+    originalWrite(data);
+  };
+  (window as unknown as Record<string, unknown>).__hiohWriteLog = writeLog;
+}
+
 const fitAddon = new FitAddon();
 terminal.loadAddon(fitAddon);
 terminal.open(terminalElement);
@@ -96,6 +114,7 @@ terminal.textarea?.setAttribute("aria-label", "hioh breathing trainer terminal")
 fitAddon.fit();
 
 let screen: Screen = "menu";
+let countdown: CountdownState | null = null;
 let session: WebSession | null = null;
 let sessionStartedAt = 0;
 let lastSessionView: SessionView | null = null;
@@ -109,6 +128,7 @@ function setStatus(message: string, nextScreen: Screen | "loading"): void {
     delete appStatus.dataset.progressWidth;
     delete appStatus.dataset.renderMode;
     delete appStatus.dataset.progressFormat;
+    delete appStatus.dataset.phaseFlash;
   }
 }
 
@@ -127,12 +147,8 @@ function updateVirtualControls(): void {
   infiniteButton.setAttribute("aria-pressed", String(session.infinite()));
 }
 
-function clearTerminal(): void {
-  terminal.write("\x1b[2J\x1b[H");
-}
-
-function writeLines(lines: string[]): void {
-  terminal.write(`${lines.join("\r\n")}\r\n`);
+function renderScreen(lines: string[]): void {
+  terminal.write(`\x1b[2J\x1b[H${lines.join("\r\n")}\r\n`);
 }
 
 function style(text: string, code: string): string {
@@ -141,8 +157,6 @@ function style(text: string, code: string): string {
 
 function renderMenu(): void {
   screen = "menu";
-  terminal.options.cursorBlink = !menuState.plain;
-  clearTerminal();
   const focus = menuState.focus;
   const option = patternOption(menuState.pattern);
   const settings = currentPatternSettings(menuState);
@@ -151,7 +165,7 @@ function renderMenu(): void {
     return `${active ? style(">", "36;1") : " "} ${active ? style(label, "36;1") : label}: ${active ? style(value, "37;1") : value}`;
   };
 
-  writeLines([
+  renderScreen([
     "",
     style("  h i o h", "36;1"),
     style("  breathing in terminal", "90"),
@@ -163,7 +177,6 @@ function renderMenu(): void {
       ? [field("seconds", "Duration", `${settings.seconds} s`)]
       : [style("  Duration: fixed 4s / 7s / 8s", "90")]),
     field("cycles", "Cycles", `${settings.cycles}`),
-    field("plain", "Plain", menuState.plain ? "On" : "Off"),
     "",
     style(`  ${option.description}.`, "90"),
     "",
@@ -174,10 +187,37 @@ function renderMenu(): void {
   const settingSummary = option.usesDuration
     ? `${settings.seconds}s; ${settings.cycles} Cycles`
     : `fixed timing; ${settings.cycles} Cycles`;
-  const displaySummary = menuState.plain ? "Plain: On" : "Plain: Off";
   setStatus(
-    `Hioh menu ready. ${option.label} Breathing Pattern selected. ${settingSummary}. ${displaySummary}.`,
+    `Hioh menu ready. ${option.label} Breathing Pattern selected. ${settingSummary}.`,
     "menu",
+  );
+  updateVirtualControls();
+}
+
+function renderCountdown(): void {
+  screen = "countdown";
+  if (!countdown) {
+    return;
+  }
+
+  const option = patternOption(menuState.pattern);
+  const settings = currentPatternSettings(menuState);
+  const preview = patternPreview(menuState.pattern, settings.seconds);
+
+  renderScreen([
+    "",
+    style("  h i o h", "36;1"),
+    style("  breathing in terminal", "90"),
+    "",
+    style(`  Preview  ${preview}`, "90"),
+    style(`  Exhale, starting in ${countdown.remaining}...`, "90"),
+    "",
+    style("  Press q to cancel", "90"),
+    "",
+  ]);
+  setStatus(
+    `Starting ${option.label} Breathing in ${countdown.remaining}. Preview: ${preview}. Exhale to prepare.`,
+    "countdown",
   );
   updateVirtualControls();
 }
@@ -186,55 +226,46 @@ function progressBarWidth(): number {
   return Math.max(1, Math.min(54, terminal.cols - 4));
 }
 
-function readSessionView(activeSession: WebSession, plain: boolean): SessionView {
+function readSessionView(activeSession: WebSession): SessionView {
   return {
-    plain,
     status: activeSession.status(),
     patternLabel: activeSession.pattern_label(),
     cycle: activeSession.cycle(),
     totalCycles: activeSession.total_cycles(),
     infinite: activeSession.infinite(),
-    phaseLabel: plain
-      ? activeSession.accessible_phase_label()
-      : activeSession.phase_label(),
+    phaseLabel: activeSession.phase_label(),
     phaseSeconds: activeSession.phase_seconds(),
     phaseElapsedMs: activeSession.phase_elapsed_ms(),
     remainingMs: activeSession.remaining_ms(),
     progress: activeSession.progress(),
     activeElapsedMs: activeSession.active_elapsed_ms(),
-    progressBar: plain
-      ? activeSession.plain_progress_bar(progressBarWidth())
-      : activeSession.progress_bar(progressBarWidth()),
+    progressBar: activeSession.progress_bar(progressBarWidth()),
   };
 }
 
 function renderSession(view: SessionView): void {
-  terminal.options.cursorBlink = !view.plain;
-  clearTerminal();
   const remainingSeconds = Math.ceil(view.remainingMs / 1_000);
   const progressPercent = Math.round(view.progress * 100);
   const cycleLabel = view.infinite
-    ? `${view.cycle}/${view.plain ? "inf" : "∞"}`
+    ? `${view.cycle}/∞`
     : `${view.cycle}/${view.totalCycles}`;
   const phaseLabel = `${view.phaseLabel} for ${remainingSeconds}s`;
   const stateLabel = view.status === "paused" ? "Paused" : "Breathing";
-  const decorate = (text: string, code: string): string =>
-    view.plain ? text : style(text, code);
 
-  writeLines([
+  renderScreen([
     "",
-    decorate("  h i o h", "36;1"),
-    decorate(`  ${stateLabel}  ·  ${view.patternLabel} Breathing`, "90"),
+    style("  h i o h", "36;1"),
+    style(`  ${stateLabel}  ·  ${view.patternLabel} Breathing`, "90"),
     "",
-    `  Phase: ${decorate(phaseLabel, "37;1")}`,
-    `  Cycle: ${decorate(cycleLabel, "36;1")}`,
+    `  Phase: ${style(phaseLabel, phaseLabelStyleCode(view.phaseElapsedMs))}`,
+    `  Cycle: ${style(cycleLabel, "36;1")}`,
     "",
-    `  ${decorate(view.progressBar, "36")}`,
-    `  ${decorate(`${progressPercent}%`, "90")}`,
+    `  ${style(view.progressBar, "36")}`,
+    `  ${style(`${progressPercent}%`, "90")}`,
     "",
     view.status === "paused"
-      ? decorate("  Press p to resume from inhale   i infinite   q quit", "90")
-      : decorate("  Press p to pause   i infinite   q quit", "90"),
+      ? style("  Press p to resume from inhale   i infinite   q quit", "90")
+      : style("  Press p to pause   i infinite   q quit", "90"),
     "",
   ]);
   setStatus(
@@ -242,8 +273,11 @@ function renderSession(view: SessionView): void {
     "session",
   );
   appStatus.dataset.progressWidth = String(view.progressBar.length);
-  appStatus.dataset.renderMode = view.plain ? "plain" : "animated";
-  appStatus.dataset.progressFormat = view.plain ? "ascii" : "braille";
+  appStatus.dataset.renderMode = "animated";
+  appStatus.dataset.progressFormat = "braille";
+  appStatus.dataset.phaseFlash = String(
+    phaseLabelStyleCode(view.phaseElapsedMs) !== "90",
+  );
   updateVirtualControls();
 }
 
@@ -256,10 +290,9 @@ function formatElapsed(milliseconds: number): string {
 
 function renderSummary(view: SessionView): void {
   screen = "summary";
-  clearTerminal();
   const completed = view.status === "completed";
   const title = completed ? "Session complete." : "Session ended.";
-  writeLines([
+  renderScreen([
     "",
     style("  h i o h", "36;1"),
     "",
@@ -280,8 +313,7 @@ function renderExited(): void {
   screen = "exited";
   session = null;
   lastSessionView = null;
-  clearTerminal();
-  writeLines([
+  renderScreen([
     "",
     style("  h i o h", "36;1"),
     "",
@@ -300,6 +332,11 @@ function restartApp(): void {
   renderMenu();
 }
 
+function startCountdown(): void {
+  countdown = { startedAt: performance.now(), remaining: START_DELAY_SECONDS };
+  renderCountdown();
+}
+
 function startSession(): void {
   const settings = currentPatternSettings(menuState);
   session = new WebSession(menuState.pattern, settings.cycles, settings.seconds.toString());
@@ -307,8 +344,7 @@ function startSession(): void {
   screen = "session";
   lastSessionView = null;
   lastSessionRenderAt = 0;
-  terminal.options.cursorBlink = !menuState.plain;
-  renderSession(readSessionView(session, menuState.plain));
+  renderSession(readSessionView(session));
 }
 
 function advanceSession(now: number): void {
@@ -324,13 +360,8 @@ function advanceSessionAt(hostTimeMs: number, action: string): void {
     return;
   }
   session.advance_to(hostTimeMs, action);
-  const view = readSessionView(session, menuState.plain);
-  const shouldRender =
-    !menuState.plain ||
-    shouldRenderPlainSession(lastSessionRenderAt, hostTimeMs, action, view.status);
-  if (shouldRender) {
-    renderSessionState(view, hostTimeMs);
-  }
+  const view = readSessionView(session);
+  renderSessionState(view, hostTimeMs);
 }
 
 function handleMenuKey(key: string): void {
@@ -347,13 +378,20 @@ function handleMenuKey(key: string): void {
     savePreferences(menuPreferences(menuState));
   } else if (key === "Enter") {
     savePreferences(menuPreferences(menuState));
-    startSession();
+    startCountdown();
     return;
   } else if (key.toLowerCase() === "q" || key === "Escape") {
     renderExited();
     return;
   }
   renderMenu();
+}
+
+function handleCountdownKey(key: string): void {
+  if (key.toLowerCase() === "q" || key === "Escape") {
+    countdown = null;
+    renderExited();
+  }
 }
 
 function handleSessionKey(key: string, ctrlKey = false): void {
@@ -391,15 +429,12 @@ function renderSessionState(view: SessionView, renderedAt: number | null = null)
 function renderCurrentScreen(): void {
   if (screen === "menu") {
     renderMenu();
+  } else if (screen === "countdown") {
+    renderCountdown();
   } else if (screen === "session" && session) {
     const hostTimeMs = (performance.now() - sessionStartedAt) * timeScale;
-    const view = readSessionView(session, menuState.plain);
-    if (
-      !menuState.plain ||
-      shouldRenderPlainSession(lastSessionRenderAt, hostTimeMs, "resize", view.status)
-    ) {
-      renderSessionState(view, hostTimeMs);
-    }
+    const view = readSessionView(session);
+    renderSessionState(view, hostTimeMs);
   } else if (screen === "summary" && lastSessionView) {
     renderSummary(lastSessionView);
   } else if (screen === "exited") {
@@ -410,6 +445,8 @@ function renderCurrentScreen(): void {
 function handleAppKey(key: string, ctrlKey = false): void {
   if (screen === "menu") {
     handleMenuKey(key);
+  } else if (screen === "countdown") {
+    handleCountdownKey(key);
   } else if (screen === "session") {
     handleSessionKey(key, ctrlKey);
   } else if (screen === "summary" && key === "Enter") {
@@ -469,7 +506,19 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function frame(now: number): void {
-  advanceSession(now);
+  if (screen === "countdown" && countdown) {
+    const elapsed = (now - countdown.startedAt) * timeScale;
+    const remaining = START_DELAY_SECONDS - Math.floor(elapsed / 1_000);
+    if (remaining <= 0) {
+      countdown = null;
+      startSession();
+    } else if (remaining !== countdown.remaining) {
+      countdown.remaining = remaining;
+      renderCountdown();
+    }
+  } else if (screen === "session") {
+    advanceSession(now);
+  }
   window.requestAnimationFrame(frame);
 }
 
@@ -480,9 +529,8 @@ async function bootstrap(): Promise<void> {
     renderMenu();
     window.requestAnimationFrame(frame);
   } catch (error) {
-    clearTerminal();
     const message = error instanceof Error ? error.message : String(error);
-    writeLines(["", style("  hioh could not load", "31;1"), "", `  ${message}`, ""]);
+    renderScreen(["", style("  hioh could not load", "31;1"), "", `  ${message}`, ""]);
     setStatus(`hioh could not load: ${message}`, "loading");
   }
 }

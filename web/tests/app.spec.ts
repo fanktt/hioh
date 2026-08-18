@@ -15,7 +15,9 @@ test("starts the default Box Session and returns to the menu after completion", 
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
 
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toContainText("Starting Box Breathing in");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
   await expect(status).toContainText("Breathing");
   await expect(status).toHaveAttribute("data-screen", "summary", { timeout: 10_000 });
   await expect(status).toContainText("Session complete");
@@ -37,63 +39,6 @@ test("does not focus the terminal input when the mobile menu loads", async ({ pa
 
   await page.getByRole("button", { name: "Down", exact: true }).click();
   await expect(terminalInput).not.toBeFocused();
-});
-
-test("uses reduced motion as the default for an accessible Plain Session", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("./?test=1");
-
-  const status = page.locator("#app-status");
-  await expect(status).toContainText("Plain: On");
-  await expect(page.locator(".xterm-accessibility")).toBeAttached();
-  await expect(page.locator(".xterm-helper-textarea")).toHaveAttribute(
-    "aria-label",
-    "hioh breathing trainer terminal",
-  );
-
-  await page.locator(".xterm").click();
-  await page.keyboard.press("Enter");
-  await expect(status).toHaveAttribute("data-render-mode", "plain");
-  await expect(status).toHaveAttribute("data-progress-format", "ascii");
-  await expect(status).toContainText("Breathing: Inhale");
-  await expect(status).toContainText("Hold after inhale", { timeout: 2_000 });
-  await expect(status).toContainText("Hold after exhale", { timeout: 2_000 });
-
-  const terminalText = await page.locator(".xterm-rows").innerText();
-  expect(terminalText).toMatch(/[-#]{4,}/);
-  expect(terminalText).not.toMatch(/[\u2800-\u28ff]/);
-  const hasColoredOutput = await page.evaluate(() =>
-    [...document.querySelectorAll("#terminal .xterm-rows span")].some((element) =>
-      element.getAttribute("style")?.includes("color"),
-    ),
-  );
-  expect(hasColoredOutput).toBe(false);
-
-  await page.keyboard.press("q");
-});
-
-test("a saved Plain override wins over the reduced-motion system default", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("./?test=1");
-
-  const status = page.locator("#app-status");
-  await expect(status).toContainText("Plain: On");
-  await page.locator(".xterm").click();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowLeft");
-  await expect(status).toContainText("Plain: Off");
-
-  await page.reload();
-  await expect(status).toContainText("Plain: Off");
-  await page.keyboard.press("Enter");
-  await expect(status).toHaveAttribute("data-render-mode", "animated");
-  await page.keyboard.press("q");
 });
 
 test("uses virtual controls to navigate the menu and start a session", async ({
@@ -127,7 +72,8 @@ test("uses virtual controls to navigate the menu and start a session", async ({
   await expect(status).toContainText("4 Cycles");
 
   await controls.getByRole("button", { name: "Enter", exact: true }).click();
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
   await expect(controls.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await expect(controls.locator("#menu-controls")).toBeHidden();
   await controls.getByRole("button", { name: "Quit", exact: true }).click();
@@ -159,7 +105,7 @@ test("selects 4-7-8 and restores saved settings at the menu after reload", async
   await expect(status).toContainText("4 Cycles");
 
   await page.keyboard.press("Enter");
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
   await page.reload();
 
   await expect(status).toHaveAttribute("data-screen", "menu");
@@ -182,7 +128,8 @@ test("pauses and resumes from inhale in the current cycle", async ({ page }) => 
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter");
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
   await expect(status).toContainText("Hold", { timeout: 2_000 });
 
   await page.keyboard.press("p");
@@ -205,7 +152,8 @@ test("uses virtual controls to pause, resume, toggle infinite, and quit", async 
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");
   await controls.getByRole("button", { name: "Enter", exact: true }).click();
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
 
   await controls.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(status).toContainText("Paused");
@@ -233,7 +181,8 @@ test("toggles infinite cycles and keeps the session running until quit", async (
 
   await page.locator(".xterm").click();
   await page.keyboard.press("Enter");
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
   await page.keyboard.press("i");
   await expect(status).toContainText("infinite");
   await page.waitForTimeout(3_500);
@@ -250,7 +199,8 @@ test("hiding the page pauses until the user resumes", async ({ page }) => {
 
   await page.locator(".xterm").click();
   await page.keyboard.press("Enter");
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
 
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
@@ -284,6 +234,8 @@ test("keeps virtual controls and a progress cell after a narrow session resize",
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");
   await controls.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
   await controls.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(status).toContainText("Paused");
   await expect(status).toContainText("cycle 1/3");
@@ -331,7 +283,8 @@ test("matches native modifier behavior for session controls", async ({ page }) =
 
   await page.locator(".xterm").click();
   await page.keyboard.press("Enter");
-  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
 
   await page.keyboard.press("Control+p");
   await expect(status).toHaveAttribute("data-screen", "session");
@@ -343,4 +296,99 @@ test("matches native modifier behavior for session controls", async ({ page }) =
   await page.keyboard.press("Control+c");
   await expect(status).toHaveAttribute("data-screen", "summary");
   await expect(status).toContainText("Session ended");
+});
+
+test("shows a three-second countdown before the session starts", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toContainText("Starting Box Breathing in 3");
+  await expect(status).toContainText("Preview");
+  await expect(status).toContainText("Exhale");
+  await expect(status).toContainText("Inhale(4) - Hold(4) - Exhale(4) - Hold(4)");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+});
+
+test("cancels the countdown and returns to the exited screen", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "exited");
+  await expect(status).toContainText("hioh exited");
+});
+
+test("hides the terminal cursor on every screen including when focused", async ({ page }) => {
+  await page.goto("./?test=1");
+
+  await page.locator(".xterm").click();
+  const cursor = page.locator(".xterm-cursor");
+  await expect(cursor).toHaveCount(1);
+  await expect(cursor).toHaveCSS("display", "none");
+
+  await page.keyboard.press("Enter");
+  const status = page.locator("#app-status");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await expect(cursor).toHaveCSS("display", "none");
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+  await expect(cursor).toHaveCSS("display", "none");
+
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  await expect(cursor).toHaveCSS("display", "none");
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "exited");
+  await expect(cursor).toHaveCSS("display", "none");
+});
+
+test("renders full-screen updates atomically without contentless frames", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await expect(status).toHaveAttribute("data-screen", "menu");
+
+  await page.evaluate(() => {
+    ((window as unknown as Record<string, unknown>).__hiohWriteLog as string[]).length = 0;
+  });
+
+  await page.locator(".xterm").click();
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press(i % 2 === 0 ? "ArrowDown" : "ArrowUp");
+  }
+
+  await page.waitForTimeout(200);
+
+  const violations = await page.evaluate(() => {
+    const log = (window as unknown as Record<string, unknown>).__hiohWriteLog as string[];
+    return log
+      .filter((entry) => entry.includes("\x1b[2J\x1b[H"))
+      .filter((entry) => entry.replace("\x1b[2J\x1b[H", "").trim().length === 0);
+  });
+
+  expect(violations).toEqual([]);
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  await expect(status).not.toContainText("starting in");
+});
+
+test("reports phase flash state on the active session screen", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+
+  await expect(status).toHaveAttribute("data-phase-flash", /^(true|false)$/);
+  await page.keyboard.press("q");
 });

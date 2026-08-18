@@ -57,6 +57,10 @@ button {
   border-radius: 8px;
 }
 
+.xterm .xterm-cursor {
+  display: none !important;
+}
+
 .virtual-controls {
   display: flex;
   width: min(100%, 880px);

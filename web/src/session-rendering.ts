@@ -1,14 +1,11 @@
-export const PLAIN_RENDER_INTERVAL_MS = 1_000;
+export const PHASE_FLASH_MS = 600;
 
-export function shouldRenderPlainSession(
-  lastRenderedAt: number,
-  hostTimeMs: number,
-  action: string,
-  status: string,
-): boolean {
-  // Explicit user or layout actions may redraw immediately; animation frames use "".
-  if (action !== "" || status === "completed" || status === "quit") {
-    return true;
+export function phaseLabelStyleCode(phaseElapsedMs: number): string {
+  if (phaseElapsedMs >= PHASE_FLASH_MS) {
+    return "90";
   }
-  return hostTimeMs - lastRenderedAt >= PLAIN_RENDER_INTERVAL_MS;
+
+  const t = phaseElapsedMs / PHASE_FLASH_MS;
+  const glow = Math.sin(t * Math.PI);
+  return glow > 0.3 ? "97;1" : "90";
 }
