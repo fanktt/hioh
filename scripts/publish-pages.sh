@@ -199,11 +199,19 @@ published_site_matches_build() {
   local relative_file
   local published_url
 
+  curl --fail --silent --show-error --location --max-time 15 \
+    --output "$published_file" "$PAGES_URL?test=1&hioh_commit=$site_commit" \
+    && cmp -s "$DIST_DIR/index.html" "$published_file" || return 1
+
   while IFS= read -r -d '' local_file; do
     relative_file="${local_file#"$DIST_DIR"/}"
     if [[ "$relative_file" == "index.html" ]]; then
       published_url="$PAGES_CHECK_URL"
     else
+      published_url="$PAGES_URL$relative_file"
+      curl --fail --silent --show-error --location --max-time 15 \
+        --output "$published_file" "$published_url" || return 1
+      cmp -s "$local_file" "$published_file" || return 1
       published_url="$PAGES_URL$relative_file?hioh_commit=$site_commit"
     fi
     curl --fail --silent --show-error --location --max-time 15 \
