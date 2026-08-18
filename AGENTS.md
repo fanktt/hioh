@@ -26,3 +26,17 @@ Build an optimized binary with `cargo build --release`.
   - [Terminal rendering and animation](docs/agents/rendering.md)
   - [CLI usage](docs/agents/cli.md)
   - [Git workflow](docs/agents/git-workflow.md)
+
+## Agent skills
+
+### Issue tracker
+
+Issues for `fanktt/hioh` live in GitHub Issues; use `gh` for issue operations. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context domain documentation uses root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
