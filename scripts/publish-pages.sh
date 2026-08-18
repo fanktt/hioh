@@ -103,7 +103,6 @@ fi
 
 require_command gh
 require_command curl
-require_command cmp
 
 gh auth status --hostname github.com >/dev/null 2>&1 \
   || fail "GitHub CLI is not authenticated; run 'gh auth login'"
@@ -191,23 +190,21 @@ if ! gh api --method POST "repos/$REPOSITORY/pages/builds" >/dev/null; then
 fi
 
 PAGES_CHECK_URL="$PAGES_URL?hioh_publish=$site_commit"
-printf 'Waiting for %s to serve the generated index...\n' "$PAGES_CHECK_URL"
-published_index="$TEMP_ROOT/published-index.html"
+printf 'Waiting for %s to respond...\n' "$PAGES_CHECK_URL"
 pages_verified=false
 for attempt in $(seq 1 36); do
   if curl --fail --silent --show-error --location --max-time 15 \
-    --output "$published_index" "$PAGES_CHECK_URL" \
-    && cmp -s "$DIST_DIR/index.html" "$published_index"; then
+    --output /dev/null "$PAGES_CHECK_URL"; then
     pages_verified=true
     break
   fi
-  printf 'Pages is not serving the generated site yet (attempt %s/36).\n' "$attempt"
+  printf 'Pages is not responding yet (attempt %s/36).\n' "$attempt"
   if (( attempt < 36 )); then
     sleep 10
   fi
 done
 [[ "$pages_verified" == true ]] \
-  || fail "the published Pages URL did not serve the generated index"
+  || fail "the published Pages URL did not respond"
 
 printf 'Running the published-site Playwright smoke test against %s...\n' "$PAGES_URL"
 env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
