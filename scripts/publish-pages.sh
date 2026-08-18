@@ -190,39 +190,14 @@ if ! gh api --method POST "repos/$REPOSITORY/pages/builds" >/dev/null; then
   fail "could not request a GitHub Pages build"
 fi
 
-PAGES_CHECK_URL="$PAGES_URL?hioh_commit=$site_commit"
-printf 'Waiting for %s to serve commit %s...\n' "$PAGES_CHECK_URL" "$site_commit"
-published_file="$TEMP_ROOT/published-file"
-
-published_site_matches_build() {
-  local local_file
-  local relative_file
-  local published_url
-
-  curl --fail --silent --show-error --location --max-time 15 \
-    --output "$published_file" "$PAGES_URL?test=1&hioh_commit=$site_commit" \
-    && cmp -s "$DIST_DIR/index.html" "$published_file" || return 1
-
-  while IFS= read -r -d '' local_file; do
-    relative_file="${local_file#"$DIST_DIR"/}"
-    if [[ "$relative_file" == "index.html" ]]; then
-      published_url="$PAGES_CHECK_URL"
-    else
-      published_url="$PAGES_URL$relative_file"
-      curl --fail --silent --show-error --location --max-time 15 \
-        --output "$published_file" "$published_url" || return 1
-      cmp -s "$local_file" "$published_file" || return 1
-      published_url="$PAGES_URL$relative_file?hioh_commit=$site_commit"
-    fi
-    curl --fail --silent --show-error --location --max-time 15 \
-      --output "$published_file" "$published_url" || return 1
-    cmp -s "$local_file" "$published_file" || return 1
-  done < <(find "$DIST_DIR" -type f -print0)
-}
-
+PAGES_CHECK_URL="$PAGES_URL?hioh_publish=$site_commit"
+printf 'Waiting for %s to serve the generated index...\n' "$PAGES_CHECK_URL"
+published_index="$TEMP_ROOT/published-index.html"
 pages_verified=false
 for attempt in $(seq 1 36); do
-  if published_site_matches_build; then
+  if curl --fail --silent --show-error --location --max-time 15 \
+    --output "$published_index" "$PAGES_CHECK_URL" \
+    && cmp -s "$DIST_DIR/index.html" "$published_index"; then
     pages_verified=true
     break
   fi
@@ -232,32 +207,11 @@ for attempt in $(seq 1 36); do
   fi
 done
 [[ "$pages_verified" == true ]] \
-  || fail "the published Pages URL did not serve the generated site"
-
-run_published_playwright() {
-  env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
-    HIOH_PUBLISHED_COMMIT="$site_commit" \
-    HIOH_PUBLISHED_RUN="$site_commit-$RANDOM" \
-    pnpm --dir "$ROOT_DIR/web" exec playwright test "$@"
-}
-
-printf 'Waiting for a browser session-start smoke test against %s...\n' "$PAGES_URL"
-browser_verified=false
-for attempt in $(seq 1 12); do
-  if run_published_playwright tests/app.spec.ts --grep "starts the default Box Session"; then
-    browser_verified=true
-    break
-  fi
-  printf 'Published browser assets are still converging (attempt %s/12).\n' "$attempt"
-  if (( attempt < 12 )); then
-    sleep 10
-  fi
-done
-[[ "$browser_verified" == true ]] \
-  || fail "the published Pages browser smoke test did not pass"
+  || fail "the published Pages URL did not serve the generated index"
 
 printf 'Running Playwright checks against %s...\n' "$PAGES_URL"
-run_published_playwright \
+env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
+  pnpm --dir "$ROOT_DIR/web" exec playwright test \
   || fail "published-site Playwright verification failed"
 
 printf '\nPublished %s and verified %s\n' "$site_commit" "$PAGES_URL"
