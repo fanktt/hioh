@@ -21,12 +21,14 @@ export {
 } from "./preferences";
 export { patternOption, patternOptions, type PatternOption } from "./patterns";
 
-export type MenuField = "pattern" | "seconds" | "cycles";
+export type MenuField = "pattern" | "seconds" | "cycles" | "plain";
 export type MenuFocusDirection = "next" | "previous";
 
 export type MenuState = Readonly<{
   pattern: BreathingPattern;
   settings: Readonly<Record<BreathingPattern, PatternSettings>>;
+  plain: boolean;
+  plainOverride: boolean;
   focus: MenuField;
 }>;
 
@@ -36,6 +38,8 @@ export function createMenuState(
   return {
     pattern: preferences.pattern,
     settings: cloneSettings(preferences.settings),
+    plain: preferences.plain,
+    plainOverride: preferences.plainOverride,
     focus: "pattern",
   };
 }
@@ -48,6 +52,8 @@ export function menuPreferences(state: MenuState): MenuPreferences {
   return {
     pattern: state.pattern,
     settings: cloneSettings(state.settings),
+    plain: state.plain,
+    plainOverride: state.plainOverride,
   };
 }
 
@@ -104,13 +110,16 @@ export function adjustMenu(state: MenuState, direction: 1 | -1): MenuState {
       },
     };
   }
+  if (state.focus === "plain") {
+    return { ...state, plain: direction > 0, plainOverride: true };
+  }
   return state;
 }
 
 function fieldsFor(pattern: BreathingPattern): readonly MenuField[] {
   return patternOption(pattern).usesDuration
-    ? ["pattern", "seconds", "cycles"]
-    : ["pattern", "cycles"];
+    ? ["pattern", "seconds", "cycles", "plain"]
+    : ["pattern", "cycles", "plain"];
 }
 
 function cloneSettings(

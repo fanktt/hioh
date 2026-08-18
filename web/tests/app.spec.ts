@@ -26,6 +26,63 @@ test("starts the default Box Session and returns to the menu after completion", 
   await expect(status).toContainText("Box Breathing");
 });
 
+test("uses reduced motion as the default for an accessible Plain Session", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?test=1");
+
+  const status = page.locator("#app-status");
+  await expect(status).toContainText("Plain: On");
+  await expect(page.locator(".xterm-accessibility")).toBeAttached();
+  await expect(page.locator(".xterm-helper-textarea")).toHaveAttribute(
+    "aria-label",
+    "hioh breathing trainer terminal",
+  );
+
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveAttribute("data-render-mode", "plain");
+  await expect(status).toHaveAttribute("data-progress-format", "ascii");
+  await expect(status).toContainText("Breathing: Inhale");
+  await expect(status).toContainText("Hold after inhale", { timeout: 2_000 });
+  await expect(status).toContainText("Hold after exhale", { timeout: 2_000 });
+
+  const terminalText = await page.locator(".xterm-rows").innerText();
+  expect(terminalText).toMatch(/[-#]{4,}/);
+  expect(terminalText).not.toMatch(/[\u2800-\u28ff]/);
+  const hasColoredOutput = await page.evaluate(() =>
+    [...document.querySelectorAll("#terminal .xterm-rows span")].some((element) =>
+      element.getAttribute("style")?.includes("color"),
+    ),
+  );
+  expect(hasColoredOutput).toBe(false);
+
+  await page.keyboard.press("q");
+});
+
+test("a saved Plain override wins over the reduced-motion system default", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?test=1");
+
+  const status = page.locator("#app-status");
+  await expect(status).toContainText("Plain: On");
+  await page.locator(".xterm").click();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowLeft");
+  await expect(status).toContainText("Plain: Off");
+
+  await page.reload();
+  await expect(status).toContainText("Plain: Off");
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveAttribute("data-render-mode", "animated");
+  await page.keyboard.press("q");
+});
+
 test("uses virtual controls to navigate the menu and start a session", async ({
   page,
 }) => {
@@ -120,7 +177,7 @@ test("pauses and resumes from inhale in the current cycle", async ({ page }) => 
 test("uses virtual controls to pause, resume, toggle infinite, and quit", async ({
   page,
 }) => {
-  await page.goto("/?test=1");
+  await page.goto("/");
 
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");
@@ -199,7 +256,7 @@ test("hiding the page pauses until the user resumes", async ({ page }) => {
 test("keeps virtual controls and a progress cell after a narrow session resize", async ({
   page,
 }) => {
-  await page.goto("/?test=1");
+  await page.goto("/");
 
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");

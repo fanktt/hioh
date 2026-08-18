@@ -1,6 +1,6 @@
 use hioh_core::{
-    BreathingSession, Direction, Pattern, SessionAction, SessionError, SessionStatus, phase_label,
-    phase_progress_bar,
+    BreathingSession, Direction, Pattern, SessionAction, SessionError, SessionStatus,
+    phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
 };
 use wasm_bindgen::prelude::*;
 
@@ -69,6 +69,10 @@ impl WebSession {
         phase_label(self.inner.snapshot().phase_kind()).to_owned()
     }
 
+    pub fn accessible_phase_label(&self) -> String {
+        phase_accessible_label(self.inner.snapshot().phase_kind()).to_owned()
+    }
+
     pub fn phase_seconds(&self) -> u32 {
         self.inner.snapshot().phase_seconds() as u32
     }
@@ -92,6 +96,16 @@ impl WebSession {
     pub fn progress_bar(&self, width: u32) -> String {
         let snapshot = self.inner.snapshot();
         phase_progress_bar(
+            snapshot.phase_kind(),
+            snapshot.progress(),
+            width as usize,
+            Direction::Forward,
+        )
+    }
+
+    pub fn plain_progress_bar(&self, width: u32) -> String {
+        let snapshot = self.inner.snapshot();
+        phase_plain_progress_bar(
             snapshot.phase_kind(),
             snapshot.progress(),
             width as usize,

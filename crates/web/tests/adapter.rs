@@ -29,6 +29,22 @@ fn wasm_adapter_exposes_equal_and_fixed_four_seven_eight_patterns() {
 }
 
 #[test]
+fn wasm_adapter_exposes_plain_labels_and_ascii_progress() {
+    let mut session = WebSession::new("box", 1, "1").expect("valid Box session");
+
+    assert_eq!(session.accessible_phase_label(), "Inhale");
+    assert_eq!(session.plain_progress_bar(4), "----");
+
+    session.advance_to(1_000.0, "");
+    assert_eq!(session.accessible_phase_label(), "Hold after inhale");
+    assert_eq!(session.plain_progress_bar(4), "####");
+
+    session.advance_to(3_000.0, "");
+    assert_eq!(session.accessible_phase_label(), "Hold after exhale");
+    assert_eq!(session.plain_progress_bar(4), "----");
+}
+
+#[test]
 fn wasm_adapter_exposes_infinite_toggle_state() {
     let mut session = WebSession::new("equal", 1, "1").expect("valid Equal session");
 

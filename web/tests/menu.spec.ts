@@ -4,6 +4,7 @@ import {
   MAX_SECONDS,
   adjustMenu,
   createMenuState,
+  menuPreferences,
   moveMenuFocus,
   selectPattern,
 } from "../src/menu";
@@ -80,4 +81,23 @@ test("menu values follow native bounds and fixed patterns skip duration", () => 
   expect(state.pattern).toBe("four-seven-eight");
   state = moveMenuFocus(state, "next");
   expect(state.focus).toBe("cycles");
+});
+
+test("menu exposes a persistent Plain preference", () => {
+  let state = createMenuState();
+
+  state = moveMenuFocus(state, "next");
+  state = moveMenuFocus(state, "next");
+  state = moveMenuFocus(state, "next");
+  expect(state.focus).toBe("plain");
+  expect(state.plain).toBe(false);
+  expect(state.plainOverride).toBe(false);
+
+  state = adjustMenu(state, 1);
+  expect(state.plain).toBe(true);
+  expect(state.plainOverride).toBe(true);
+  expect(menuPreferences(state).plain).toBe(true);
+
+  state = adjustMenu(state, -1);
+  expect(state.plain).toBe(false);
 });
