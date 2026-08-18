@@ -26,6 +26,41 @@ test("starts the default Box Session and returns to the menu after completion", 
   await expect(status).toContainText("Box Breathing");
 });
 
+test("uses virtual controls to navigate the menu and start a session", async ({
+  page,
+}) => {
+  await page.goto("/?test=1");
+
+  const status = page.locator("#app-status");
+  const controls = page.locator("#virtual-controls");
+  for (const name of ["Up", "Down", "Left", "Right", "Enter", "Escape"]) {
+    await expect(controls.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  await expect(controls.locator("#session-controls")).toBeHidden();
+
+  await controls.getByRole("button", { name: "Right", exact: true }).click();
+  await expect(status).toContainText("Equal Breathing");
+  await controls.getByRole("button", { name: "Down", exact: true }).click();
+  await controls.getByRole("button", { name: "Right", exact: true }).click();
+  await controls.getByRole("button", { name: "Down", exact: true }).click();
+  await controls.getByRole("button", { name: "Right", exact: true }).click();
+  await expect(status).toContainText("4 Cycles");
+
+  await controls.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(controls.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await expect(controls.locator("#menu-controls")).toBeHidden();
+  await controls.getByRole("button", { name: "Quit", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "summary");
+
+  await controls.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  await controls.getByRole("button", { name: "Escape", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "exited");
+  await controls.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "menu");
+});
+
 test("selects 4-7-8 and restores saved settings at the menu after reload", async ({
   page,
 }) => {
@@ -63,6 +98,9 @@ test("pauses and resumes from inhale in the current cycle", async ({ page }) => 
   const status = page.locator("#app-status");
 
   await page.locator(".xterm").click();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Enter");
   await expect(status).toHaveAttribute("data-screen", "session");
   await expect(status).toContainText("Hold", { timeout: 2_000 });
@@ -75,6 +113,34 @@ test("pauses and resumes from inhale in the current cycle", async ({ page }) => 
   await page.keyboard.press("p");
   await expect(status).toContainText("Breathing: Inhale");
   await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+  await expect(status).toContainText("Session ended");
+});
+
+test("uses virtual controls to pause, resume, toggle infinite, and quit", async ({
+  page,
+}) => {
+  await page.goto("/?test=1");
+
+  const status = page.locator("#app-status");
+  const controls = page.locator("#virtual-controls");
+  await controls.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "session");
+
+  await controls.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(status).toContainText("Paused");
+  await expect(controls.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
+
+  await controls.getByRole("button", { name: "Resume", exact: true }).click();
+  await expect(status).toContainText("Breathing: Inhale");
+  await controls.getByRole("button", { name: "Infinite", exact: true }).click();
+  await expect(status).toContainText("infinite");
+  await expect(controls.getByRole("button", { name: "Infinite", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  await controls.getByRole("button", { name: "Quit", exact: true }).click();
   await expect(status).toHaveAttribute("data-screen", "summary");
   await expect(status).toContainText("Session ended");
 });
@@ -128,6 +194,39 @@ test("hiding the page pauses until the user resumes", async ({ page }) => {
   await page.keyboard.press("p");
   await expect(status).toContainText("Breathing: Inhale");
   await page.keyboard.press("q");
+});
+
+test("keeps virtual controls and a progress cell after a narrow session resize", async ({
+  page,
+}) => {
+  await page.goto("/?test=1");
+
+  const status = page.locator("#app-status");
+  const controls = page.locator("#virtual-controls");
+  await controls.getByRole("button", { name: "Enter", exact: true }).click();
+  await controls.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(status).toContainText("Paused");
+  await expect(status).toContainText("cycle 1/3");
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("orientationchange"));
+    window.visualViewport?.dispatchEvent(new Event("resize"));
+  });
+
+  await expect(controls).toBeVisible();
+  await expect(controls.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
+  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toHaveAttribute("data-progress-width", /^[1-9]\d*$/);
+  await expect(status).toContainText("cycle 1/3");
+
+  const dimensions = await page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.clientWidth + 1);
+
+  await controls.getByRole("button", { name: "Quit", exact: true }).click();
 });
 
 test("exiting from the menu shows an exited state and restarts on Enter", async ({

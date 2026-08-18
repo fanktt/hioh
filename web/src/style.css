@@ -19,16 +19,26 @@ body {
     #080b12;
 }
 
+button {
+  font: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 .app-shell {
-  display: grid;
-  min-height: 100vh;
-  place-items: center;
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
   padding: 2rem 1rem;
 }
 
 .terminal-shell {
   width: min(100%, 880px);
   min-height: 560px;
+  flex: 1 1 auto;
   padding: 1.25rem;
   overflow: hidden;
   border: 1px solid rgb(126 160 201 / 24%);
@@ -47,6 +57,60 @@ body {
   border-radius: 8px;
 }
 
+.virtual-controls {
+  display: flex;
+  width: min(100%, 880px);
+  flex: 0 0 auto;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid rgb(126 160 201 / 24%);
+  border-radius: 12px;
+  background: rgb(10 15 25 / 94%);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 28%);
+}
+
+.control-group {
+  display: grid;
+  width: 100%;
+  max-width: 620px;
+  gap: 0.5rem;
+}
+
+.menu-controls {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.session-controls {
+  max-width: 620px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.control-button {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgb(125 211 252 / 38%);
+  border-radius: 8px;
+  color: #e8eef7;
+  background: rgb(32 55 82 / 72%);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.control-button:hover {
+  background: rgb(44 78 113 / 86%);
+}
+
+.control-button:active {
+  background: rgb(61 109 149 / 92%);
+}
+
+.control-button:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -60,17 +124,40 @@ body {
 
 @media (max-width: 600px) {
   .app-shell {
+    align-items: stretch;
     padding: 0;
   }
 
   .terminal-shell {
-    min-height: 100vh;
+    width: 100%;
+    min-height: min(520px, calc(100dvh - 9rem));
     padding: 0.5rem;
     border: 0;
     border-radius: 0;
   }
 
   .xterm {
-    min-height: calc(100vh - 1rem);
+    min-height: 0;
+    height: 100%;
+  }
+
+  .virtual-controls {
+    width: 100%;
+    padding: 0.6rem max(0.6rem, env(safe-area-inset-left))
+      calc(0.6rem + env(safe-area-inset-bottom))
+      max(0.6rem, env(safe-area-inset-right));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 0;
+  }
+
+  .menu-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .control-button {
+    min-height: 2.9rem;
+    padding-inline: 0.35rem;
   }
 }

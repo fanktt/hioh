@@ -9,6 +9,39 @@
   <body>
     <main class="app-shell" aria-label="hioh breathing trainer">
       <div id="terminal" class="terminal-shell"></div>
+      <nav id="virtual-controls" class="virtual-controls" aria-label="Virtual terminal controls">
+        <div id="menu-controls" class="control-group menu-controls">
+          <button type="button" class="control-button" data-key="ArrowUp">Up</button>
+          <button type="button" class="control-button" data-key="ArrowDown">Down</button>
+          <button type="button" class="control-button" data-key="ArrowLeft">Left</button>
+          <button type="button" class="control-button" data-key="ArrowRight">Right</button>
+          <button type="button" class="control-button" data-key="Enter">Enter</button>
+          <button type="button" class="control-button" data-key="Escape">Escape</button>
+        </div>
+        <div id="session-controls" class="control-group session-controls" hidden>
+          <button
+            id="session-pause"
+            type="button"
+            class="control-button"
+            data-key="p"
+            aria-label="Pause"
+          >Pause</button>
+          <button
+            id="session-infinite"
+            type="button"
+            class="control-button"
+            data-key="i"
+            aria-label="Infinite"
+            aria-pressed="false"
+          >Infinite</button>
+          <button
+            type="button"
+            class="control-button"
+            data-key="q"
+            aria-label="Quit"
+          >Quit</button>
+        </div>
+      </nav>
       <p id="app-status" class="sr-only" aria-live="polite" data-screen="loading"></p>
     </main>
     <script type="module" src="/src/main.ts"></script>

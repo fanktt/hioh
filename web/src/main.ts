@@ -35,12 +35,30 @@ type SessionView = {
 
 const terminalElement = document.querySelector<HTMLDivElement>("#terminal");
 const statusElement = document.querySelector<HTMLParagraphElement>("#app-status");
+const menuControlsElement = document.querySelector<HTMLDivElement>("#menu-controls");
+const sessionControlsElement = document.querySelector<HTMLDivElement>("#session-controls");
+const sessionPauseButton = document.querySelector<HTMLButtonElement>("#session-pause");
+const sessionInfiniteButton = document.querySelector<HTMLButtonElement>("#session-infinite");
+const virtualControlButtons = document.querySelectorAll<HTMLButtonElement>(
+  "#virtual-controls [data-key]",
+);
 
-if (!terminalElement || !statusElement) {
+if (
+  !terminalElement ||
+  !statusElement ||
+  !menuControlsElement ||
+  !sessionControlsElement ||
+  !sessionPauseButton ||
+  !sessionInfiniteButton
+) {
   throw new Error("hioh web shell is missing its terminal elements");
 }
 
 const appStatus = statusElement;
+const menuControls = menuControlsElement;
+const sessionControls = sessionControlsElement;
+const pauseButton = sessionPauseButton;
+const infiniteButton = sessionInfiniteButton;
 
 const terminal = new Terminal({
   convertEol: true,
@@ -76,10 +94,30 @@ let menuState: MenuState = createMenuState(loadPreferences());
 let screen: Screen = "menu";
 let session: WebSession | null = null;
 let sessionStartedAt = 0;
+let lastSessionView: SessionView | null = null;
+let fitFrame: number | null = null;
 
 function setStatus(message: string, nextScreen: Screen | "loading"): void {
   appStatus.dataset.screen = nextScreen;
   appStatus.textContent = message;
+  if (nextScreen !== "session") {
+    delete appStatus.dataset.progressWidth;
+  }
+}
+
+function updateVirtualControls(): void {
+  const sessionIsActive = screen === "session" && session !== null;
+  menuControls.hidden = sessionIsActive;
+  sessionControls.hidden = !sessionIsActive;
+  if (!sessionIsActive || !session) {
+    return;
+  }
+
+  const paused = session.status() === "paused";
+  const pauseLabel = paused ? "Resume" : "Pause";
+  pauseButton.textContent = pauseLabel;
+  pauseButton.setAttribute("aria-label", pauseLabel);
+  infiniteButton.setAttribute("aria-pressed", String(session.infinite()));
 }
 
 function clearTerminal(): void {
@@ -131,7 +169,12 @@ function renderMenu(): void {
     `Hioh menu ready. ${option.label} Breathing Pattern selected. ${settingSummary}.`,
     "menu",
   );
+  updateVirtualControls();
   terminal.focus();
+}
+
+function progressBarWidth(): number {
+  return Math.max(1, Math.min(54, terminal.cols - 4));
 }
 
 function readSessionView(activeSession: WebSession): SessionView {
@@ -147,7 +190,7 @@ function readSessionView(activeSession: WebSession): SessionView {
     remainingMs: activeSession.remaining_ms(),
     progress: activeSession.progress(),
     activeElapsedMs: activeSession.active_elapsed_ms(),
-    progressBar: activeSession.progress_bar(54),
+    progressBar: activeSession.progress_bar(progressBarWidth()),
   };
 }
 
@@ -179,6 +222,8 @@ function renderSession(view: SessionView): void {
     `${stateLabel}: ${view.phaseLabel}, cycle ${cycleLabel}${view.infinite ? " (infinite)" : ""}`,
     "session",
   );
+  appStatus.dataset.progressWidth = String(view.progressBar.length);
+  updateVirtualControls();
 }
 
 function formatElapsed(milliseconds: number): string {
@@ -207,12 +252,14 @@ function renderSummary(view: SessionView): void {
     `${title} Total active time: ${formatElapsed(view.activeElapsedMs)}. Press Enter to return to the menu.`,
     "summary",
   );
+  updateVirtualControls();
   terminal.focus();
 }
 
 function renderExited(): void {
   screen = "exited";
   session = null;
+  lastSessionView = null;
   clearTerminal();
   writeLines([
     "",
@@ -224,11 +271,13 @@ function renderExited(): void {
     "",
   ]);
   setStatus("hioh exited. Press Enter to restart.", "exited");
+  updateVirtualControls();
   terminal.focus();
 }
 
 function restartApp(): void {
   menuState = createMenuState(loadPreferences());
+  lastSessionView = null;
   renderMenu();
 }
 
@@ -237,6 +286,7 @@ function startSession(): void {
   session = new WebSession(menuState.pattern, settings.cycles, settings.seconds.toString());
   sessionStartedAt = performance.now();
   screen = "session";
+  lastSessionView = null;
   renderSession(readSessionView(session));
 }
 
@@ -279,21 +329,21 @@ function handleMenuKey(key: string): void {
   renderMenu();
 }
 
-function handleSessionKey(event: KeyboardEvent): void {
+function handleSessionKey(key: string, ctrlKey = false): void {
   if (!session) {
     return;
   }
-  const key = event.key.toLowerCase();
+  const normalizedKey = key.toLowerCase();
   const action =
-    event.ctrlKey && key === "c"
+    ctrlKey && normalizedKey === "c"
       ? "quit"
-      : key === "q"
+      : normalizedKey === "q"
         ? "quit"
-        : !event.ctrlKey && key === "p"
+        : !ctrlKey && normalizedKey === "p"
           ? "pause"
-          : !event.ctrlKey && key === "i"
+          : !ctrlKey && normalizedKey === "i"
             ? "infinite"
-          : "";
+            : "";
   if (!action) {
     return;
   }
@@ -301,29 +351,74 @@ function handleSessionKey(event: KeyboardEvent): void {
 }
 
 function renderSessionState(view: SessionView): void {
+  lastSessionView = view;
   renderSession(view);
   if (view.status === "completed" || view.status === "quit") {
     renderSummary(view);
   }
 }
 
-terminal.onKey(({ domEvent }) => {
-  domEvent.preventDefault();
+function renderCurrentScreen(): void {
   if (screen === "menu") {
-    handleMenuKey(domEvent.key);
-  } else if (screen === "session") {
-    handleSessionKey(domEvent);
-  } else if (screen === "summary" && domEvent.key === "Enter") {
     renderMenu();
-  } else if (screen === "exited" && domEvent.key === "Enter") {
+  } else if (screen === "session" && session) {
+    renderSessionState(readSessionView(session));
+  } else if (screen === "summary" && lastSessionView) {
+    renderSummary(lastSessionView);
+  } else if (screen === "exited") {
+    renderExited();
+  }
+}
+
+function handleAppKey(key: string, ctrlKey = false): void {
+  if (screen === "menu") {
+    handleMenuKey(key);
+  } else if (screen === "session") {
+    handleSessionKey(key, ctrlKey);
+  } else if (screen === "summary" && key === "Enter") {
+    renderMenu();
+  } else if (screen === "exited" && key === "Enter") {
     restartApp();
   }
+}
+
+for (const button of virtualControlButtons) {
+  button.addEventListener("click", () => {
+    const key = button.dataset.key;
+    if (key) {
+      handleAppKey(key);
+    }
+  });
+}
+
+terminal.onKey(({ domEvent }) => {
+  domEvent.preventDefault();
+  handleAppKey(domEvent.key, domEvent.ctrlKey);
 });
 
-window.addEventListener("resize", () => fitAddon.fit());
+function scheduleTerminalFit(): void {
+  if (fitFrame !== null) {
+    return;
+  }
+  fitFrame = window.requestAnimationFrame(() => {
+    fitFrame = null;
+    fitAddon.fit();
+    renderCurrentScreen();
+  });
+}
+
+window.addEventListener("resize", scheduleTerminalFit);
+window.addEventListener("orientationchange", scheduleTerminalFit);
+window.visualViewport?.addEventListener("resize", scheduleTerminalFit);
+window.visualViewport?.addEventListener("scroll", scheduleTerminalFit);
+const resizeObserver = new ResizeObserver(scheduleTerminalFit);
+resizeObserver.observe(terminalElement);
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && session?.status() === "running") {
     applySessionAction("pause");
+  } else if (document.visibilityState === "visible") {
+    scheduleTerminalFit();
   }
 });
 
