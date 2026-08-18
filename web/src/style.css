@@ -158,6 +158,33 @@ button {
 
   .menu-controls {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      "escape up enter"
+      "left down right";
+  }
+
+  .menu-controls [data-key="Escape"] {
+    grid-area: escape;
+  }
+
+  .menu-controls [data-key="ArrowUp"] {
+    grid-area: up;
+  }
+
+  .menu-controls [data-key="Enter"] {
+    grid-area: enter;
+  }
+
+  .menu-controls [data-key="ArrowLeft"] {
+    grid-area: left;
+  }
+
+  .menu-controls [data-key="ArrowDown"] {
+    grid-area: down;
+  }
+
+  .menu-controls [data-key="ArrowRight"] {
+    grid-area: right;
   }
 
   .control-button {

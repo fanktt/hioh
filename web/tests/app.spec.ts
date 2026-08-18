@@ -41,6 +41,55 @@ test("does not focus the terminal input when the mobile menu loads", async ({ pa
   await expect(terminalInput).not.toBeFocused();
 });
 
+test("desktop menu keeps the current virtual control order", async ({ page }) => {
+  await page.goto("./?test=1");
+  await expect(page.locator("#app-status")).toHaveAttribute("data-screen", "menu");
+
+  const layout = await page.evaluate(() => {
+    return [...document.querySelectorAll("#menu-controls .control-button")]
+      .map((button) => ({
+        key: button.getAttribute("data-key"),
+        top: Math.round(button.getBoundingClientRect().top),
+        left: Math.round(button.getBoundingClientRect().left),
+      }))
+      .sort((a, b) => a.top - b.top || a.left - b.left);
+  });
+
+  expect(layout.map((item) => item.key)).toEqual([
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Enter",
+    "Escape",
+  ]);
+});
+
+test("mobile menu arranges virtual controls in two intuitive rows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./?test=1");
+  await expect(page.locator("#app-status")).toHaveAttribute("data-screen", "menu");
+
+  const layout = await page.evaluate(() => {
+    return [...document.querySelectorAll("#menu-controls .control-button")]
+      .map((button) => ({
+        key: button.getAttribute("data-key"),
+        top: Math.round(button.getBoundingClientRect().top),
+        left: Math.round(button.getBoundingClientRect().left),
+      }))
+      .sort((a, b) => a.top - b.top || a.left - b.left);
+  });
+
+  expect(layout.map((item) => item.key)).toEqual([
+    "Escape",
+    "ArrowUp",
+    "Enter",
+    "ArrowLeft",
+    "ArrowDown",
+    "ArrowRight",
+  ]);
+});
+
 test("uses virtual controls to navigate the menu and start a session", async ({
   page,
 }) => {
