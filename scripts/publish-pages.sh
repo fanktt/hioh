@@ -186,17 +186,23 @@ pages_config="$(gh api "repos/$REPOSITORY/pages" --jq '[.build_type, .source.bra
 [[ "$pages_config" == $'legacy\t'$PUBLISH_BRANCH$'\t/' ]] \
   || fail "GitHub Pages is not configured for legacy $PUBLISH_BRANCH at /"
 
-printf 'Waiting for %s to become available...\n' "$PAGES_URL"
+if ! gh api --method POST "repos/$REPOSITORY/pages/builds" >/dev/null; then
+  fail "could not request a GitHub Pages build"
+fi
+
+PAGES_CHECK_URL="$PAGES_URL?hioh_commit=$site_commit"
+printf 'Waiting for %s to serve commit %s...\n' "$PAGES_CHECK_URL" "$site_commit"
 published_index="$TEMP_ROOT/published-index.html"
 pages_verified=false
-for attempt in $(seq 1 12); do
-  if curl --fail --silent --show-error --location --max-time 15 --output "$published_index" "$PAGES_URL" \
+for attempt in $(seq 1 36); do
+  if curl --fail --silent --show-error --location --max-time 15 --output "$published_index" "$PAGES_CHECK_URL" \
     && cmp -s "$DIST_DIR/index.html" "$published_index"; then
     pages_verified=true
     break
   fi
-  if (( attempt < 12 )); then
-    sleep 5
+  printf 'Pages is not serving the generated site yet (attempt %s/36).\n' "$attempt"
+  if (( attempt < 36 )); then
+    sleep 10
   fi
 done
 [[ "$pages_verified" == true ]] \
