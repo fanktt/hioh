@@ -237,6 +237,7 @@ done
 run_published_playwright() {
   env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
     HIOH_PUBLISHED_COMMIT="$site_commit" \
+    HIOH_PUBLISHED_RUN="$site_commit-$RANDOM" \
     pnpm --dir "$ROOT_DIR/web" exec playwright test "$@"
 }
 

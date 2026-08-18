@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+let publishedNavigation = 0;
+
 function appUrl(path: string): string {
   const publishedCommit = process.env.HIOH_PUBLISHED_COMMIT;
   if (!publishedCommit) {
@@ -7,7 +9,11 @@ function appUrl(path: string): string {
   }
 
   const separator = path.includes("?") ? "&" : "?";
-  return `${path}${separator}hioh_commit=${encodeURIComponent(publishedCommit)}`;
+  const publishedRun = process.env.HIOH_PUBLISHED_RUN ?? "local";
+  publishedNavigation += 1;
+  return `${path}${separator}hioh_commit=${encodeURIComponent(
+    publishedCommit,
+  )}&hioh_run=${encodeURIComponent(publishedRun)}&hioh_navigation=${publishedNavigation}`;
 }
 
 test("starts the default Box Session and returns to the menu after completion", async ({
