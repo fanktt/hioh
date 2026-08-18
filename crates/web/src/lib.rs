@@ -61,6 +61,10 @@ impl WebSession {
         self.inner.snapshot().total_cycles()
     }
 
+    pub fn infinite(&self) -> bool {
+        self.inner.snapshot().infinite()
+    }
+
     pub fn phase_label(&self) -> String {
         phase_label(self.inner.snapshot().phase_kind()).to_owned()
     }

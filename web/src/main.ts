@@ -16,13 +16,14 @@ import { loadPreferences, savePreferences } from "./preferences";
 import init, { WebSession } from "./wasm/hioh_web";
 import "./style.css";
 
-type Screen = "menu" | "session" | "summary";
+type Screen = "menu" | "session" | "summary" | "exited";
 
 type SessionView = {
   status: string;
   patternLabel: string;
   cycle: number;
   totalCycles: number;
+  infinite: boolean;
   phaseLabel: string;
   phaseSeconds: number;
   phaseElapsedMs: number;
@@ -139,6 +140,7 @@ function readSessionView(activeSession: WebSession): SessionView {
     patternLabel: activeSession.pattern_label(),
     cycle: activeSession.cycle(),
     totalCycles: activeSession.total_cycles(),
+    infinite: activeSession.infinite(),
     phaseLabel: activeSession.phase_label(),
     phaseSeconds: activeSession.phase_seconds(),
     phaseElapsedMs: activeSession.phase_elapsed_ms(),
@@ -153,7 +155,7 @@ function renderSession(view: SessionView): void {
   clearTerminal();
   const remainingSeconds = Math.ceil(view.remainingMs / 1_000);
   const progressPercent = Math.round(view.progress * 100);
-  const cycleLabel = `${view.cycle}/${view.totalCycles}`;
+  const cycleLabel = view.infinite ? `${view.cycle}/∞` : `${view.cycle}/${view.totalCycles}`;
   const phaseLabel = `${view.phaseLabel} for ${remainingSeconds}s`;
   const stateLabel = view.status === "paused" ? "Paused" : "Breathing";
 
@@ -169,12 +171,12 @@ function renderSession(view: SessionView): void {
     `  ${style(`${progressPercent}%`, "90")}`,
     "",
     view.status === "paused"
-      ? style("  Press p to resume from inhale", "90")
-      : style("  Press p to pause   q to quit", "90"),
+      ? style("  Press p to resume from inhale   i infinite   q quit", "90")
+      : style("  Press p to pause   i infinite   q quit", "90"),
     "",
   ]);
   setStatus(
-    `${stateLabel}: ${view.phaseLabel}, cycle ${view.cycle} of ${view.totalCycles}`,
+    `${stateLabel}: ${view.phaseLabel}, cycle ${cycleLabel}${view.infinite ? " (infinite)" : ""}`,
     "session",
   );
 }
@@ -201,8 +203,33 @@ function renderSummary(view: SessionView): void {
     style("  Press Enter to return to the menu", "90"),
     "",
   ]);
-  setStatus(`${title} Press Enter to return to the menu.`, "summary");
+  setStatus(
+    `${title} Total active time: ${formatElapsed(view.activeElapsedMs)}. Press Enter to return to the menu.`,
+    "summary",
+  );
   terminal.focus();
+}
+
+function renderExited(): void {
+  screen = "exited";
+  session = null;
+  clearTerminal();
+  writeLines([
+    "",
+    style("  h i o h", "36;1"),
+    "",
+    style("  hioh exited.", "37;1"),
+    "",
+    style("  Press Enter to restart", "90"),
+    "",
+  ]);
+  setStatus("hioh exited. Press Enter to restart.", "exited");
+  terminal.focus();
+}
+
+function restartApp(): void {
+  menuState = createMenuState(loadPreferences());
+  renderMenu();
 }
 
 function startSession(): void {
@@ -214,12 +241,18 @@ function startSession(): void {
 }
 
 function advanceSession(now: number): void {
+  advanceSessionAt((now - sessionStartedAt) * timeScale, "");
+}
+
+function applySessionAction(action: string): void {
+  advanceSessionAt((performance.now() - sessionStartedAt) * timeScale, action);
+}
+
+function advanceSessionAt(hostTimeMs: number, action: string): void {
   if (screen !== "session" || !session) {
     return;
   }
-
-  const hostTimeMs = (now - sessionStartedAt) * timeScale;
-  session.advance_to(hostTimeMs, "");
+  session.advance_to(hostTimeMs, action);
   renderSessionState(readSessionView(session));
 }
 
@@ -240,22 +273,31 @@ function handleMenuKey(key: string): void {
     startSession();
     return;
   } else if (key.toLowerCase() === "q" || key === "Escape") {
-    setStatus("Hioh menu ready. Press Enter to start.", "menu");
+    renderExited();
     return;
   }
   renderMenu();
 }
 
-function handleSessionKey(key: string): void {
+function handleSessionKey(event: KeyboardEvent): void {
   if (!session) {
     return;
   }
-  const action = key.toLowerCase() === "p" ? "pause" : key.toLowerCase() === "q" ? "quit" : "";
+  const key = event.key.toLowerCase();
+  const action =
+    event.ctrlKey && key === "c"
+      ? "quit"
+      : key === "q"
+        ? "quit"
+        : !event.ctrlKey && key === "p"
+          ? "pause"
+          : !event.ctrlKey && key === "i"
+            ? "infinite"
+          : "";
   if (!action) {
     return;
   }
-  session.advance_to((performance.now() - sessionStartedAt) * timeScale, action);
-  renderSessionState(readSessionView(session));
+  applySessionAction(action);
 }
 
 function renderSessionState(view: SessionView): void {
@@ -270,13 +312,20 @@ terminal.onKey(({ domEvent }) => {
   if (screen === "menu") {
     handleMenuKey(domEvent.key);
   } else if (screen === "session") {
-    handleSessionKey(domEvent.key);
+    handleSessionKey(domEvent);
   } else if (screen === "summary" && domEvent.key === "Enter") {
     renderMenu();
+  } else if (screen === "exited" && domEvent.key === "Enter") {
+    restartApp();
   }
 });
 
 window.addEventListener("resize", () => fitAddon.fit());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && session?.status() === "running") {
+    applySessionAction("pause");
+  }
+});
 
 function frame(now: number): void {
   advanceSession(now);

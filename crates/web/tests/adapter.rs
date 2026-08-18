@@ -27,3 +27,14 @@ fn wasm_adapter_exposes_equal_and_fixed_four_seven_eight_patterns() {
     assert_eq!(fixed.pattern_label(), "4-7-8");
     assert_eq!(fixed.phase_seconds(), 4);
 }
+
+#[test]
+fn wasm_adapter_exposes_infinite_toggle_state() {
+    let mut session = WebSession::new("equal", 1, "1").expect("valid Equal session");
+
+    assert!(!session.infinite());
+    session.advance_to(0.0, "infinite");
+    assert!(session.infinite());
+    session.advance_to(0.0, "infinite");
+    assert!(!session.infinite());
+}
