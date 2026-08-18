@@ -121,12 +121,14 @@ The publishing command requires a clean `main` worktree that is synchronized
 with `origin/main`. It runs the complete verification sequence with the
 `/hioh/` project base path, builds the production site, publishes only
 `web/dist/` through a temporary worktree on `gh-pages`, configures GitHub Pages
-to use the root of that branch, and runs the Playwright checks against the
-published URL after Pages serves the generated index. A lease protects
-`gh-pages` from being overwritten if it changes while the command is running.
-Generated `web/dist/` and `web/src/wasm/` outputs remain ignored and are never
-committed to `main`. The Wasm release profile deliberately skips `wasm-opt` so
-the reproducible build does not download an unpinned optimizer binary.
+to use the root of that branch, and runs a session-start Playwright smoke test
+against the published URL after Pages serves the generated index. The complete
+Playwright suite runs against the production build before anything is pushed.
+A lease protects `gh-pages` from being overwritten if it changes while the
+command is running. Generated `web/dist/` and `web/src/wasm/` outputs remain
+ignored and are never committed to `main`. The Wasm release profile deliberately
+skips `wasm-opt` so the reproducible build does not download an unpinned
+optimizer binary.
 
 The local publishing prerequisites are:
 

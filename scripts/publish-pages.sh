@@ -209,9 +209,10 @@ done
 [[ "$pages_verified" == true ]] \
   || fail "the published Pages URL did not serve the generated index"
 
-printf 'Running Playwright checks against %s...\n' "$PAGES_URL"
+printf 'Running the published-site Playwright smoke test against %s...\n' "$PAGES_URL"
 env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
-  pnpm --dir "$ROOT_DIR/web" exec playwright test \
-  || fail "published-site Playwright verification failed"
+  pnpm --dir "$ROOT_DIR/web" exec playwright test tests/app.spec.ts \
+    --grep "uses virtual controls to navigate the menu and start a session" \
+  || fail "published-site Playwright smoke test failed"
 
 printf '\nPublished %s and verified %s\n' "$site_commit" "$PAGES_URL"
