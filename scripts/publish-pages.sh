@@ -192,11 +192,29 @@ fi
 
 PAGES_CHECK_URL="$PAGES_URL?hioh_commit=$site_commit"
 printf 'Waiting for %s to serve commit %s...\n' "$PAGES_CHECK_URL" "$site_commit"
-published_index="$TEMP_ROOT/published-index.html"
+published_file="$TEMP_ROOT/published-file"
+
+published_site_matches_build() {
+  local local_file
+  local relative_file
+  local published_url
+
+  while IFS= read -r -d '' local_file; do
+    relative_file="${local_file#"$DIST_DIR"/}"
+    if [[ "$relative_file" == "index.html" ]]; then
+      published_url="$PAGES_CHECK_URL"
+    else
+      published_url="$PAGES_URL$relative_file?hioh_commit=$site_commit"
+    fi
+    curl --fail --silent --show-error --location --max-time 15 \
+      --output "$published_file" "$published_url" || return 1
+    cmp -s "$local_file" "$published_file" || return 1
+  done < <(find "$DIST_DIR" -type f -print0)
+}
+
 pages_verified=false
 for attempt in $(seq 1 36); do
-  if curl --fail --silent --show-error --location --max-time 15 --output "$published_index" "$PAGES_CHECK_URL" \
-    && cmp -s "$DIST_DIR/index.html" "$published_index"; then
+  if published_site_matches_build; then
     pages_verified=true
     break
   fi
