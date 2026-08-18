@@ -94,7 +94,6 @@ terminal.loadAddon(fitAddon);
 terminal.open(terminalElement);
 terminal.textarea?.setAttribute("aria-label", "hioh breathing trainer terminal");
 fitAddon.fit();
-terminal.focus();
 
 let screen: Screen = "menu";
 let session: WebSession | null = null;
@@ -181,7 +180,6 @@ function renderMenu(): void {
     "menu",
   );
   updateVirtualControls();
-  terminal.focus();
 }
 
 function progressBarWidth(): number {
@@ -276,7 +274,6 @@ function renderSummary(view: SessionView): void {
     "summary",
   );
   updateVirtualControls();
-  terminal.focus();
 }
 
 function renderExited(): void {
@@ -295,7 +292,6 @@ function renderExited(): void {
   ]);
   setStatus("hioh exited. Press Enter to restart.", "exited");
   updateVirtualControls();
-  terminal.focus();
 }
 
 function restartApp(): void {
@@ -433,6 +429,15 @@ for (const button of virtualControlButtons) {
 }
 
 terminal.onKey(({ domEvent }) => {
+  domEvent.preventDefault();
+  domEvent.stopPropagation();
+  handleAppKey(domEvent.key, domEvent.ctrlKey);
+});
+
+document.addEventListener("keydown", (domEvent) => {
+  if (domEvent.defaultPrevented) {
+    return;
+  }
   domEvent.preventDefault();
   handleAppKey(domEvent.key, domEvent.ctrlKey);
 });

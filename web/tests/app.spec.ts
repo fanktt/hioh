@@ -26,6 +26,19 @@ test("starts the default Box Session and returns to the menu after completion", 
   await expect(status).toContainText("Box Breathing");
 });
 
+test("does not focus the terminal input when the mobile menu loads", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("./?test=1");
+
+  const status = page.locator("#app-status");
+  const terminalInput = page.locator(".xterm-helper-textarea");
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  await expect(terminalInput).not.toBeFocused();
+
+  await page.getByRole("button", { name: "Down", exact: true }).click();
+  await expect(terminalInput).not.toBeFocused();
+});
+
 test("uses reduced motion as the default for an accessible Plain Session", async ({
   page,
 }) => {
@@ -90,7 +103,17 @@ test("uses virtual controls to navigate the menu and start a session", async ({
 
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");
-  for (const name of ["Up", "Down", "Left", "Right", "Enter", "Escape"]) {
+  for (const [name, arrow] of [
+    ["Up", "↑"],
+    ["Down", "↓"],
+    ["Left", "←"],
+    ["Right", "→"],
+  ]) {
+    const button = controls.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    await expect(button).toContainText(arrow);
+  }
+  for (const name of ["Enter", "Escape"]) {
     await expect(controls.getByRole("button", { name, exact: true })).toBeVisible();
   }
   await expect(controls.locator("#session-controls")).toBeHidden();
