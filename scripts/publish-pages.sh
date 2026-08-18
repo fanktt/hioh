@@ -138,7 +138,7 @@ cp -R "$DIST_DIR"/. "$PUBLISH_TREE"/
 touch "$PUBLISH_TREE/.nojekyll"
 git -C "$PUBLISH_TREE" add --all
 
-staged_files="$(git -C "$PUBLISH_TREE" diff --cached --name-only)"
+staged_files="$(git -C "$PUBLISH_TREE" ls-files)"
 [[ -n "$staged_files" ]] || fail "web/dist produced no publishable files"
 
 while IFS= read -r staged_file; do
