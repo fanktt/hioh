@@ -1,9 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+function appUrl(path: string): string {
+  const publishedCommit = process.env.HIOH_PUBLISHED_COMMIT;
+  if (!publishedCommit) {
+    return path;
+  }
+
+  const separator = path.includes("?") ? "&" : "?";
+  return `${path}${separator}hioh_commit=${encodeURIComponent(publishedCommit)}`;
+}
+
 test("starts the default Box Session and returns to the menu after completion", async ({
   page,
 }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
 
   const status = page.locator("#app-status");
   await expect(page.locator(".xterm")).toBeVisible();
@@ -28,7 +38,7 @@ test("starts the default Box Session and returns to the menu after completion", 
 
 test("does not focus the terminal input when the mobile menu loads", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
 
   const status = page.locator("#app-status");
   const terminalInput = page.locator(".xterm-helper-textarea");
@@ -43,7 +53,7 @@ test("uses reduced motion as the default for an accessible Plain Session", async
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
 
   const status = page.locator("#app-status");
   await expect(status).toContainText("Plain: On");
@@ -78,7 +88,7 @@ test("a saved Plain override wins over the reduced-motion system default", async
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
 
   const status = page.locator("#app-status");
   await expect(status).toContainText("Plain: On");
@@ -99,7 +109,7 @@ test("a saved Plain override wins over the reduced-motion system default", async
 test("uses virtual controls to navigate the menu and start a session", async ({
   page,
 }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
 
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");
@@ -144,7 +154,7 @@ test("uses virtual controls to navigate the menu and start a session", async ({
 test("selects 4-7-8 and restores saved settings at the menu after reload", async ({
   page,
 }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
 
   const status = page.locator("#app-status");
   await page.locator(".xterm").click();
@@ -174,7 +184,7 @@ test("selects 4-7-8 and restores saved settings at the menu after reload", async
 });
 
 test("pauses and resumes from inhale in the current cycle", async ({ page }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
   const status = page.locator("#app-status");
 
   await page.locator(".xterm").click();
@@ -200,7 +210,7 @@ test("pauses and resumes from inhale in the current cycle", async ({ page }) => 
 test("uses virtual controls to pause, resume, toggle infinite, and quit", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto(appUrl("./"));
 
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");
@@ -228,7 +238,7 @@ test("uses virtual controls to pause, resume, toggle infinite, and quit", async 
 test("toggles infinite cycles and keeps the session running until quit", async ({
   page,
 }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
   const status = page.locator("#app-status");
 
   await page.locator(".xterm").click();
@@ -245,7 +255,7 @@ test("toggles infinite cycles and keeps the session running until quit", async (
 });
 
 test("hiding the page pauses until the user resumes", async ({ page }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
   const status = page.locator("#app-status");
 
   await page.locator(".xterm").click();
@@ -279,7 +289,7 @@ test("hiding the page pauses until the user resumes", async ({ page }) => {
 test("keeps virtual controls and a progress cell after a narrow session resize", async ({
   page,
 }) => {
-  await page.goto("./");
+  await page.goto(appUrl("./"));
 
   const status = page.locator("#app-status");
   const controls = page.locator("#virtual-controls");
@@ -312,7 +322,7 @@ test("keeps virtual controls and a progress cell after a narrow session resize",
 test("exiting from the menu shows an exited state and restarts on Enter", async ({
   page,
 }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
   const status = page.locator("#app-status");
 
   await page.locator(".xterm").click();
@@ -326,7 +336,7 @@ test("exiting from the menu shows an exited state and restarts on Enter", async 
 });
 
 test("matches native modifier behavior for session controls", async ({ page }) => {
-  await page.goto("./?test=1");
+  await page.goto(appUrl("./?test=1"));
   const status = page.locator("#app-status");
 
   await page.locator(".xterm").click();

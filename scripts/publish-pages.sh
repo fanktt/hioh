@@ -228,6 +228,7 @@ done
 
 printf 'Running Playwright checks against %s...\n' "$PAGES_URL"
 env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
+  HIOH_PUBLISHED_COMMIT="$site_commit" \
   pnpm --dir "$ROOT_DIR/web" exec playwright test \
   || fail "published-site Playwright verification failed"
 
