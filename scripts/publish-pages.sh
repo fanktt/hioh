@@ -132,7 +132,7 @@ else
     || fail "could not create a temporary publishing worktree"
 fi
 
-git -C "$PUBLISH_TREE" read-tree --empty
+git -C "$PUBLISH_TREE" rm -r --ignore-unmatch -- . >/dev/null
 git -C "$PUBLISH_TREE" clean -fdx >/dev/null
 cp -R "$DIST_DIR"/. "$PUBLISH_TREE"/
 touch "$PUBLISH_TREE/.nojekyll"
