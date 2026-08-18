@@ -234,10 +234,29 @@ done
 [[ "$pages_verified" == true ]] \
   || fail "the published Pages URL did not serve the generated site"
 
+run_published_playwright() {
+  env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
+    HIOH_PUBLISHED_COMMIT="$site_commit" \
+    pnpm --dir "$ROOT_DIR/web" exec playwright test "$@"
+}
+
+printf 'Waiting for a browser session-start smoke test against %s...\n' "$PAGES_URL"
+browser_verified=false
+for attempt in $(seq 1 12); do
+  if run_published_playwright tests/app.spec.ts --grep "starts the default Box Session"; then
+    browser_verified=true
+    break
+  fi
+  printf 'Published browser assets are still converging (attempt %s/12).\n' "$attempt"
+  if (( attempt < 12 )); then
+    sleep 10
+  fi
+done
+[[ "$browser_verified" == true ]] \
+  || fail "the published Pages browser smoke test did not pass"
+
 printf 'Running Playwright checks against %s...\n' "$PAGES_URL"
-env CI=1 HIOH_BASE_URL="$PAGES_ORIGIN" HIOH_BASE_PATH="$PAGES_BASE_PATH" \
-  HIOH_PUBLISHED_COMMIT="$site_commit" \
-  pnpm --dir "$ROOT_DIR/web" exec playwright test \
+run_published_playwright \
   || fail "published-site Playwright verification failed"
 
 printf '\nPublished %s and verified %s\n' "$site_commit" "$PAGES_URL"

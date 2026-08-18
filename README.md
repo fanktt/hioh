@@ -124,12 +124,13 @@ with `origin/main`. It runs the complete verification sequence with the
 to use the root of that branch, and runs the Playwright checks against the
 published URL. It waits for the index and every generated asset to match the
 published commit, then uses that commit as a cache-busting query during the
-browser checks so GitHub Pages CDN propagation cannot mix releases. A lease
-protects `gh-pages` from being overwritten if it changes while the command is
-running. Generated `web/dist/` and `web/src/wasm/` outputs remain ignored and
-are never committed to `main`. The Wasm release profile deliberately skips
-`wasm-opt` so the reproducible build does not download an unpinned optimizer
-binary.
+browser checks so GitHub Pages CDN propagation cannot mix releases. It retries
+a browser session-start smoke test while the CDN converges before running the
+full published-site suite. A lease protects `gh-pages` from being overwritten
+if it changes while the command is running. Generated `web/dist/` and
+`web/src/wasm/` outputs remain ignored and are never committed to `main`. The
+Wasm release profile deliberately skips `wasm-opt` so the reproducible build
+does not download an unpinned optimizer binary.
 
 The local publishing prerequisites are:
 
