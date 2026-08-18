@@ -49,6 +49,9 @@ jobs:
       - name: Install Wasm toolchain
         run: cargo install wasm-pack --locked
 
+      - name: Install Wasm bindgen CLI
+        run: cargo install wasm-bindgen-cli --version 0.2.127 --locked
+
       - name: Install web dependencies
         working-directory: web
         run: pnpm install --frozen-lockfile
