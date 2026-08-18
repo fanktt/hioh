@@ -106,6 +106,13 @@ pnpm test:e2e
 The browser app is backend-free: xterm.js handles terminal input and display,
 while the wasm-bindgen adapter advances the shared deterministic core.
 
+The published browser app is available at
+<https://fanktt.github.io/hioh/>. Pushes to `main` build the `/hioh/` Pages
+version only after the Rust, WebAssembly, TypeScript, production build, and
+Playwright checks pass; it then runs the same smoke tests against the published
+URL. The generated `web/dist/` and `web/src/wasm/` outputs are deployment
+artifacts and are not committed.
+
 ### Run locally
 
 Run a short native CLI session:
@@ -140,4 +147,11 @@ app and runs the Playwright smoke tests:
 ```bash
 cd web
 pnpm test:e2e
+```
+
+To run the same smoke tests against the GitHub Pages project-site base path:
+
+```bash
+cd web
+HIOH_BASE_PATH=/hioh/ pnpm test:e2e
 ```
