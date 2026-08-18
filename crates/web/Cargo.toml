@@ -10,3 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 hioh-core = { path = "../core" }
 wasm-bindgen = "0.2"
+
+# Keep local and CI publishing builds from downloading an unpinned optimizer.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

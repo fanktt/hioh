@@ -107,11 +107,45 @@ The browser app is backend-free: xterm.js handles terminal input and display,
 while the wasm-bindgen adapter advances the shared deterministic core.
 
 The published browser app is available at
-<https://fanktt.github.io/hioh/>. Pushes to `main` build the `/hioh/` Pages
-version only after the Rust, WebAssembly, TypeScript, production build, and
-Playwright checks pass; it then runs the same smoke tests against the published
-URL. The generated `web/dist/` and `web/src/wasm/` outputs are deployment
-artifacts and are not committed.
+<https://fanktt.github.io/hioh/>. Pull requests run the repository CI workflow,
+which verifies Rust, WebAssembly, the web build, and Playwright without
+publishing. Merging a pull request does not deploy Pages.
+
+After merging to `main`, an authenticated maintainer publishes explicitly with:
+
+```bash
+./scripts/publish-pages.sh
+```
+
+The publishing command requires a clean `main` worktree that is synchronized
+with `origin/main`. It runs the complete verification sequence with the
+`/hioh/` project base path, builds the production site, publishes only
+`web/dist/` through a temporary worktree on `gh-pages`, configures GitHub Pages
+to use the root of that branch, and runs the Playwright checks against the
+published URL. A lease protects `gh-pages` from being overwritten if it changes
+while the command is running. Generated `web/dist/` and `web/src/wasm/` outputs
+remain ignored and are never committed to `main`. The Wasm release profile
+deliberately skips `wasm-opt` so the reproducible build does not download an
+unpinned optimizer binary.
+
+The local publishing prerequisites are:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack --version 0.15.0 --locked
+cargo install wasm-bindgen-cli --version 0.2.127 --locked
+pnpm --version # 11.5.0
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web exec playwright install chromium
+gh auth login
+```
+
+For the same checks without publishing, run `./scripts/verify.sh`. Set
+`HIOH_BASE_PATH=/hioh/` when checking the Pages project path locally; the
+publisher sets it automatically.
+
+To validate the publisher's clean, synchronized-`main` prerequisites without
+building or pushing, run `./scripts/publish-pages.sh --check`.
 
 ### Run locally
 
