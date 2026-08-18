@@ -15,6 +15,7 @@ import {
 import { loadPreferences, savePreferences } from "./preferences";
 import { shouldRenderPlainSession } from "./session-rendering";
 import init, { WebSession } from "./wasm/hioh_web";
+import wasmUrl from "./wasm/hioh_web_bg.wasm?url";
 import "./style.css";
 
 type Screen = "menu" | "session" | "summary" | "exited";
@@ -476,7 +477,8 @@ function frame(now: number): void {
 async function bootstrap(): Promise<void> {
   setStatus("Loading hioh…", "loading");
   try {
-    await init();
+    const wasmBuildUrl = `${wasmUrl}?hioh_build=${encodeURIComponent(__HIOH_BUILD_ID__)}`;
+    await init(wasmBuildUrl);
     renderMenu();
     window.requestAnimationFrame(frame);
   } catch (error) {

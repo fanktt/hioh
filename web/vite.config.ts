@@ -7,6 +7,9 @@ const buildSuffix = buildId ? `-${buildId}` : "";
 
 export default defineConfig({
   base: process.env.HIOH_BASE_PATH ?? "./",
+  define: {
+    __HIOH_BUILD_ID__: JSON.stringify(buildId || "dev"),
+  },
   build: {
     target: "es2022",
     rollupOptions: {
