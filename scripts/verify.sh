@@ -35,6 +35,7 @@ run_step() {
 cd "$ROOT_DIR"
 
 require_command cargo
+require_command git
 require_command rustup
 require_command node
 require_command pnpm
@@ -48,6 +49,8 @@ require_version pnpm "$PNPM_VERSION"
 rustup target list --installed | grep --fixed-strings --line-regexp --quiet "$WASM_TARGET" \
   || fail "Rust target '$WASM_TARGET' is not installed; run 'rustup target add $WASM_TARGET'"
 
+HIOH_BUILD_ID="${HIOH_BUILD_ID:-$(git rev-parse --short=12 HEAD)}"
+
 run_step pnpm --dir "$WEB_DIR" install --frozen-lockfile
 run_step cargo fmt --check
 run_step cargo test --workspace
@@ -55,6 +58,7 @@ run_step cargo clippy --workspace --all-targets -- -D warnings
 run_step cargo build --release --workspace
 run_step cargo test -p hioh-core --target "$WASM_TARGET" --no-run
 run_step cargo test -p hioh-web --target "$WASM_TARGET" --no-run
-run_step env CI=1 HIOH_BASE_PATH="$HIOH_BASE_PATH" pnpm --dir "$WEB_DIR" test:e2e
+run_step env CI=1 HIOH_BASE_PATH="$HIOH_BASE_PATH" HIOH_BUILD_ID="$HIOH_BUILD_ID" \
+  pnpm --dir "$WEB_DIR" test:e2e
 
 printf '\nVerification passed for base path %s.\n' "$HIOH_BASE_PATH"
