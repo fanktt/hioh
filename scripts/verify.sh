@@ -55,6 +55,6 @@ run_step cargo clippy --workspace --all-targets -- -D warnings
 run_step cargo build --release --workspace
 run_step cargo test -p hioh-core --target "$WASM_TARGET" --no-run
 run_step cargo test -p hioh-web --target "$WASM_TARGET" --no-run
-run_step env CI=1 HIOH_BASE_PATH="$HIOH_BASE_PATH" pnpm --dir "$WEB_DIR" test:e2e
+run_step env CI=1 HIOH_BASE_PATH="$HIOH_BASE_PATH" pnpm --dir "$WEB_DIR" test:e2e:built
 
 printf '\nVerification passed for base path %s.\n' "$HIOH_BASE_PATH"

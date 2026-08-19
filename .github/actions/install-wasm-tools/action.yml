@@ -1,0 +1,60 @@
+name: Install Wasm tools
+
+description: |
+  Installs fixed versions of wasm-pack and wasm-bindgen-cli from verified
+  upstream prebuilt releases. No source-install fallback is provided: if the
+  expected archive is unavailable, the action fails so workflow logs never hide
+  an unexpected tool version.
+
+inputs:
+  wasm-pack-version:
+    description: wasm-pack version to install
+    required: true
+  wasm-bindgen-version:
+    description: wasm-bindgen-cli version to install
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install wasm-pack
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="${{ inputs.wasm-pack-version }}"
+        target="x86_64-unknown-linux-musl"
+        archive="wasm-pack-v${version}-${target}.tar.gz"
+        url="https://github.com/rustwasm/wasm-pack/releases/download/v${version}/${archive}"
+
+        tmpdir="$(mktemp -d)"
+        trap 'rm -rf "$tmpdir"' EXIT
+
+        echo "Downloading wasm-pack ${version} for ${target}..."
+        curl --fail --silent --show-error --location \
+          --output "$tmpdir/${archive}" "$url"
+        tar -xzf "$tmpdir/${archive}" -C "$tmpdir"
+        mv "$tmpdir/wasm-pack-v${version}-${target}/wasm-pack" /usr/local/bin/wasm-pack
+        chmod +x /usr/local/bin/wasm-pack
+        echo "Installed $(wasm-pack --version)"
+
+    - name: Install wasm-bindgen-cli
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="${{ inputs.wasm-bindgen-version }}"
+        target="x86_64-unknown-linux-musl"
+        archive="wasm-bindgen-${version}-${target}.tar.gz"
+        url="https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/${archive}"
+
+        tmpdir="$(mktemp -d)"
+        trap 'rm -rf "$tmpdir"' EXIT
+
+        echo "Downloading wasm-bindgen-cli ${version} for ${target}..."
+        curl --fail --silent --show-error --location \
+          --output "$tmpdir/${archive}" "$url"
+        tar -xzf "$tmpdir/${archive}" -C "$tmpdir"
+        for bin in wasm-bindgen wasm-bindgen-test-runner wasm2es6js; do
+          mv "$tmpdir/wasm-bindgen-${version}-${target}/${bin}" /usr/local/bin/${bin}
+          chmod +x /usr/local/bin/${bin}
+        done
+        echo "Installed $(wasm-bindgen --version)"
