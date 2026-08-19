@@ -57,7 +57,7 @@ jobs:
 
       - name: Resolve Pages base path
         id: pages
-        uses: actions/configure-pages@983443cf855e440f63a4714e3fb24347f9dd084c # v5.0.0
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
         with:
           static_site_generator: disable
 
@@ -73,7 +73,7 @@ jobs:
         run: pnpm build
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@56a06546d7c6c2aa0851c57ca0a4bb93e0e3f18b # v3.0.1
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: web/dist
 
@@ -91,4 +91,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@d6db00f5c3d0ac7bb72ae31745ba96fd2e3f0245 # v4.0.5
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
