@@ -55,12 +55,6 @@ jobs:
         working-directory: web
         run: pnpm install --frozen-lockfile
 
-      - name: Resolve Pages base path
-        id: pages
-        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
-        with:
-          static_site_generator: disable
-
       - name: Verify tool versions
         run: |
           wasm-pack --version
@@ -69,7 +63,7 @@ jobs:
       - name: Build production site
         working-directory: web
         env:
-          HIOH_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          HIOH_BASE_PATH: /hioh/
         run: pnpm build
 
       - name: Upload Pages artifact
