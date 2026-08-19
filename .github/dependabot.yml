@@ -10,6 +10,10 @@ updates:
       - dependencies
     reviewers:
       - fanktt
+    groups:
+      actions:
+        patterns:
+          - "*"
 
   - package-ecosystem: cargo
     directory: /
@@ -20,6 +24,13 @@ updates:
       - dependencies
     reviewers:
       - fanktt
+    groups:
+      cargo-patch:
+        applies-to: version-updates
+        update-types:
+          - patch
+        patterns:
+          - "*"
 
   - package-ecosystem: npm
     directory: /web
@@ -30,3 +41,21 @@ updates:
       - dependencies
     reviewers:
       - fanktt
+    groups:
+      web-patch:
+        applies-to: version-updates
+        update-types:
+          - patch
+        patterns:
+          - "*"
+      web-major-minor:
+        applies-to: version-updates
+        update-types:
+          - major
+          - minor
+        patterns:
+          - "*"
+      web-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
