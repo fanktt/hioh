@@ -88,6 +88,12 @@ button {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
+@media (min-width: 601px) {
+  #virtual-controls {
+    display: none;
+  }
+}
+
 .session-controls {
   max-width: 620px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -164,12 +170,8 @@ button {
   .menu-controls {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      "escape up enter"
+      "up up enter"
       "left down right";
-  }
-
-  .menu-controls [data-key="Escape"] {
-    grid-area: escape;
   }
 
   .menu-controls [data-key="ArrowUp"] {

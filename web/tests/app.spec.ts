@@ -41,28 +41,42 @@ test("does not focus the terminal input when the mobile menu loads", async ({ pa
   await expect(terminalInput).not.toBeFocused();
 });
 
-test("desktop menu keeps the current virtual control order", async ({ page }) => {
+test("desktop menu hides virtual controls", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("./?test=1");
   await expect(page.locator("#app-status")).toHaveAttribute("data-screen", "menu");
 
-  const layout = await page.evaluate(() => {
-    return [...document.querySelectorAll("#menu-controls .control-button")]
-      .map((button) => ({
-        key: button.getAttribute("data-key"),
-        top: Math.round(button.getBoundingClientRect().top),
-        left: Math.round(button.getBoundingClientRect().left),
-      }))
-      .sort((a, b) => a.top - b.top || a.left - b.left);
-  });
+  const controls = page.locator("#virtual-controls");
+  await expect(controls).toBeHidden();
 
-  expect(layout.map((item) => item.key)).toEqual([
-    "ArrowUp",
-    "ArrowDown",
-    "ArrowLeft",
-    "ArrowRight",
-    "Enter",
-    "Escape",
-  ]);
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#app-status")).toHaveAttribute("data-screen", "session", {
+    timeout: 10_000,
+  });
+  await expect(controls).toBeHidden();
+});
+
+test("responsive breakpoint toggles virtual controls without reload", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  const controls = page.locator("#virtual-controls");
+  await expect(controls).toBeHidden();
+
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(controls).toBeVisible();
+
+  await controls.getByRole("button", { name: "Enter", exact: true }).click();
+  await expect(status).toHaveAttribute("data-screen", "countdown");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await expect(controls.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(controls).toBeHidden();
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
 });
 
 test("mobile menu arranges virtual controls in two intuitive rows", async ({ page }) => {
@@ -81,7 +95,6 @@ test("mobile menu arranges virtual controls in two intuitive rows", async ({ pag
   });
 
   expect(layout.map((item) => item.key)).toEqual([
-    "Escape",
     "ArrowUp",
     "Enter",
     "ArrowLeft",
@@ -93,6 +106,7 @@ test("mobile menu arranges virtual controls in two intuitive rows", async ({ pag
 test("uses virtual controls to navigate the menu and start a session", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./?test=1");
 
   const status = page.locator("#app-status");
@@ -107,9 +121,8 @@ test("uses virtual controls to navigate the menu and start a session", async ({
     await expect(button).toBeVisible();
     await expect(button).toContainText(arrow);
   }
-  for (const name of ["Enter", "Escape"]) {
-    await expect(controls.getByRole("button", { name, exact: true })).toBeVisible();
-  }
+  await expect(controls.getByRole("button", { name: "Enter", exact: true })).toBeVisible();
+  await expect(controls.getByRole("button", { name: "Escape", exact: true })).toBeHidden();
   await expect(controls.locator("#session-controls")).toBeHidden();
 
   await controls.getByRole("button", { name: "Right", exact: true }).click();
@@ -128,10 +141,6 @@ test("uses virtual controls to navigate the menu and start a session", async ({
   await controls.getByRole("button", { name: "Quit", exact: true }).click();
   await expect(status).toHaveAttribute("data-screen", "summary");
 
-  await controls.getByRole("button", { name: "Enter", exact: true }).click();
-  await expect(status).toHaveAttribute("data-screen", "menu");
-  await controls.getByRole("button", { name: "Escape", exact: true }).click();
-  await expect(status).toHaveAttribute("data-screen", "exited");
   await controls.getByRole("button", { name: "Enter", exact: true }).click();
   await expect(status).toHaveAttribute("data-screen", "menu");
 });
@@ -196,6 +205,7 @@ test("pauses and resumes from inhale in the current cycle", async ({ page }) => 
 test("uses virtual controls to pause, resume, toggle infinite, and quit", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");
 
   const status = page.locator("#app-status");
@@ -278,6 +288,7 @@ test("hiding the page pauses until the user resumes", async ({ page }) => {
 test("keeps virtual controls and a progress cell after a narrow session resize", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("./");
 
   const status = page.locator("#app-status");
@@ -439,5 +450,21 @@ test("reports phase flash state on the active session screen", async ({ page }) 
   await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
 
   await expect(status).toHaveAttribute("data-phase-flash", /^(true|false)$/);
+  await page.keyboard.press("q");
+});
+
+test("active session shows no numeric percentage", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+
+  const rowsText = await page.locator(".xterm-rows").textContent();
+  expect(rowsText).not.toMatch(/\d+%/);
+  expect(rowsText).toMatch(/for \d+s/);
+  await expect(status).toHaveAttribute("data-progress-width", /^[1-9]\d*$/);
+
   await page.keyboard.press("q");
 });

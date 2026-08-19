@@ -127,7 +127,6 @@ function setStatus(message: string, nextScreen: Screen | "loading"): void {
   if (nextScreen !== "session") {
     delete appStatus.dataset.progressWidth;
     delete appStatus.dataset.renderMode;
-    delete appStatus.dataset.progressFormat;
     delete appStatus.dataset.phaseFlash;
   }
 }
@@ -245,7 +244,6 @@ function readSessionView(activeSession: WebSession): SessionView {
 
 function renderSession(view: SessionView): void {
   const remainingSeconds = Math.ceil(view.remainingMs / 1_000);
-  const progressPercent = Math.round(view.progress * 100);
   const cycleLabel = view.infinite
     ? `${view.cycle}/∞`
     : `${view.cycle}/${view.totalCycles}`;
@@ -261,7 +259,6 @@ function renderSession(view: SessionView): void {
     `  Cycle: ${style(cycleLabel, "36;1")}`,
     "",
     `  ${style(view.progressBar, "36")}`,
-    `  ${style(`${progressPercent}%`, "90")}`,
     "",
     view.status === "paused"
       ? style("  Press p to resume from inhale   i infinite   q quit", "90")
@@ -274,7 +271,6 @@ function renderSession(view: SessionView): void {
   );
   appStatus.dataset.progressWidth = String(view.progressBar.length);
   appStatus.dataset.renderMode = "animated";
-  appStatus.dataset.progressFormat = "braille";
   appStatus.dataset.phaseFlash = String(
     phaseLabelStyleCode(view.phaseElapsedMs) !== "90",
   );
