@@ -109,28 +109,26 @@ while the wasm-bindgen adapter advances the shared deterministic core.
 The published browser app is available at
 <https://fanktt.github.io/hioh/>. Pull requests run the repository CI workflow,
 which verifies Rust, WebAssembly, the web build, and Playwright without
-publishing. Merging a pull request does not deploy Pages.
+publishing. Merging an up-to-date pull request to `main` automatically deploys
+the production site through GitHub Pages.
 
-After merging to `main`, an authenticated maintainer publishes explicitly with:
+The `Pages` workflow in `.github/workflows/pages.yml` builds the WebAssembly
+release artifact once, uploads the generated `web/dist/` directory as a Pages
+artifact, and deploys it through the official Pages deployment action. It runs
+on every push to `main` and can be rerun manually from the Actions page with no
+inputs. Manual reruns only redeploy the current `main` commit; arbitrary source
+SHAs are not accepted.
 
-```bash
-./scripts/publish-pages.sh
-```
+For urgent fixes, open an expedited pull request through the same required
+quality gate. Direct pushes and bypasses are disabled. Rollback is a normal
+revert pull request merged to `main`; the Pages workflow redeploys the restored
+source.
 
-The publishing command requires a clean `main` worktree that is synchronized
-with `origin/main`. It runs the complete verification sequence with the
-`/hioh/` project base path, builds the production site, publishes only
-`web/dist/` through a temporary worktree on `gh-pages`, configures GitHub Pages
-to use the root of that branch, and runs a session-start Playwright smoke test
-against the published URL after Pages serves the generated index. The complete
-Playwright suite runs against the production build before anything is pushed.
-A lease protects `gh-pages` from being overwritten if it changes while the
-command is running. Generated `web/dist/` and `web/src/wasm/` outputs remain
-ignored and are never committed to `main`. The Wasm release profile deliberately
-skips `wasm-opt` so the reproducible build does not download an unpinned
-optimizer binary.
+Generated `web/dist/` and `web/src/wasm/` outputs remain ignored and are never
+committed to `main`. The Wasm release profile deliberately skips `wasm-opt` so the
+reproducible build does not download an unpinned optimizer binary.
 
-The local publishing prerequisites are:
+The local web build prerequisites are:
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -139,15 +137,16 @@ cargo install wasm-bindgen-cli --version 0.2.127 --locked
 pnpm --version # 11.5.0
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web exec playwright install chromium
-gh auth login
 ```
 
-For the same checks without publishing, run `./scripts/verify.sh`. Set
-`HIOH_BASE_PATH=/hioh/` when checking the Pages project path locally; the
-publisher sets it automatically.
+Run the same local checks the CI quality gate uses:
 
-To validate the publisher's clean, synchronized-`main` prerequisites without
-building or pushing, run `./scripts/publish-pages.sh --check`.
+```bash
+./scripts/verify.sh
+```
+
+Set `HIOH_BASE_PATH=/hioh/` when building the Pages project path locally; the
+Pages workflow reads the base path from the repository's Pages configuration.
 
 ### Run locally
 
