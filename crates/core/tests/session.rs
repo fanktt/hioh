@@ -77,48 +77,6 @@ fn actions_at_a_phase_boundary_are_applied_before_completion() {
 }
 
 #[test]
-fn pause_ignores_host_time_and_resume_restarts_the_current_cycle_from_inhale() {
-    let mut session = equal_session(2, false);
-    session.advance_to(400, SessionAction::None);
-
-    let paused = session.advance_to(500, SessionAction::TogglePause);
-    assert_eq!(paused.status(), SessionStatus::Paused);
-    assert_eq!(paused.phase_kind(), PhaseKind::Inhale);
-    assert_eq!(paused.phase_elapsed_ms(), 500);
-    assert_eq!(paused.active_elapsed_ms(), 500);
-
-    let still_paused = session.advance_to(2_000, SessionAction::None);
-    assert_eq!(still_paused.status(), SessionStatus::Paused);
-    assert_eq!(still_paused.phase_elapsed_ms(), 500);
-    assert_eq!(still_paused.active_elapsed_ms(), 500);
-
-    let resumed = session.advance_to(2_000, SessionAction::TogglePause);
-    assert_eq!(resumed.status(), SessionStatus::Running);
-    assert_eq!(resumed.cycle(), 1);
-    assert_eq!(resumed.phase_index(), 0);
-    assert_eq!(resumed.phase_kind(), PhaseKind::Inhale);
-    assert_eq!(resumed.phase_elapsed_ms(), 0);
-    assert_eq!(resumed.active_elapsed_ms(), 500);
-}
-
-#[test]
-fn resume_preserves_the_current_cycle_number() {
-    let mut session = equal_session(3, false);
-    session.advance_to(3_500, SessionAction::None);
-
-    let paused = session.advance_to(3_600, SessionAction::TogglePause);
-    assert_eq!(paused.cycle(), 2);
-    assert_eq!(paused.phase_kind(), PhaseKind::Exhale);
-    assert_eq!(paused.status(), SessionStatus::Paused);
-
-    let resumed = session.advance_to(8_000, SessionAction::TogglePause);
-    assert_eq!(resumed.status(), SessionStatus::Running);
-    assert_eq!(resumed.cycle(), 2);
-    assert_eq!(resumed.phase_kind(), PhaseKind::Inhale);
-    assert_eq!(resumed.phase_elapsed_ms(), 0);
-}
-
-#[test]
 fn infinite_mode_can_be_toggled_on_and_off() {
     let mut session = equal_session(1, false);
 

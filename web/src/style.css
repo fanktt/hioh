@@ -96,7 +96,7 @@ button {
 
 .session-controls {
   max-width: 620px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .control-button {
@@ -170,7 +170,7 @@ button {
   .menu-controls {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-template-areas:
-      "up up enter"
+      ". up enter"
       "left down right";
   }
 

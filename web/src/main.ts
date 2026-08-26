@@ -46,7 +46,6 @@ const terminalElement = document.querySelector<HTMLDivElement>("#terminal");
 const statusElement = document.querySelector<HTMLParagraphElement>("#app-status");
 const menuControlsElement = document.querySelector<HTMLDivElement>("#menu-controls");
 const sessionControlsElement = document.querySelector<HTMLDivElement>("#session-controls");
-const sessionPauseButton = document.querySelector<HTMLButtonElement>("#session-pause");
 const sessionInfiniteButton = document.querySelector<HTMLButtonElement>("#session-infinite");
 const virtualControlButtons = document.querySelectorAll<HTMLButtonElement>(
   "#virtual-controls [data-key]",
@@ -57,7 +56,6 @@ if (
   !statusElement ||
   !menuControlsElement ||
   !sessionControlsElement ||
-  !sessionPauseButton ||
   !sessionInfiniteButton
 ) {
   throw new Error("hioh web shell is missing its terminal elements");
@@ -66,7 +64,6 @@ if (
 const appStatus = statusElement;
 const menuControls = menuControlsElement;
 const sessionControls = sessionControlsElement;
-const pauseButton = sessionPauseButton;
 const infiniteButton = sessionInfiniteButton;
 
 const testMode = new URLSearchParams(window.location.search).has("test");
@@ -139,10 +136,6 @@ function updateVirtualControls(): void {
     return;
   }
 
-  const paused = session.status() === "paused";
-  const pauseLabel = paused ? "Resume" : "Pause";
-  pauseButton.textContent = pauseLabel;
-  pauseButton.setAttribute("aria-label", pauseLabel);
   infiniteButton.setAttribute("aria-pressed", String(session.infinite()));
 }
 
@@ -248,7 +241,7 @@ function renderSession(view: SessionView): void {
     ? `${view.cycle}/∞`
     : `${view.cycle}/${view.totalCycles}`;
   const phaseLabel = `${view.phaseLabel} for ${remainingSeconds}s`;
-  const stateLabel = view.status === "paused" ? "Paused" : "Breathing";
+  const stateLabel = "Breathing";
 
   renderScreen([
     "",
@@ -260,9 +253,7 @@ function renderSession(view: SessionView): void {
     "",
     `  ${style(view.progressBar, "36")}`,
     "",
-    view.status === "paused"
-      ? style("  Press p to resume from inhale   i infinite   q quit", "90")
-      : style("  Press p to pause   i infinite   q quit", "90"),
+    style("  Press i for infinite cycles   q to quit", "90"),
     "",
   ]);
   setStatus(
@@ -400,9 +391,7 @@ function handleSessionKey(key: string, ctrlKey = false): void {
       ? "quit"
       : normalizedKey === "q"
         ? "quit"
-        : !ctrlKey && normalizedKey === "p"
-          ? "pause"
-          : !ctrlKey && normalizedKey === "i"
+        : !ctrlKey && normalizedKey === "i"
             ? "infinite"
             : "";
   if (!action) {
@@ -494,9 +483,7 @@ const resizeObserver = new ResizeObserver(scheduleTerminalFit);
 resizeObserver.observe(terminalElement);
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden" && session?.status() === "running") {
-    applySessionAction("pause");
-  } else if (document.visibilityState === "visible") {
+  if (document.visibilityState === "visible") {
     scheduleTerminalFit();
   }
 });

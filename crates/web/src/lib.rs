@@ -46,7 +46,6 @@ impl WebSession {
     pub fn status(&self) -> String {
         match self.inner.snapshot().status() {
             SessionStatus::Running => "running",
-            SessionStatus::Paused => "paused",
             SessionStatus::Completed => "completed",
             SessionStatus::Quit => "quit",
         }
@@ -116,7 +115,6 @@ impl WebSession {
 
 fn parse_action(action: &str) -> SessionAction {
     match action {
-        "pause" => SessionAction::TogglePause,
         "infinite" => SessionAction::ToggleInfinite,
         "quit" => SessionAction::Quit,
         _ => SessionAction::None,

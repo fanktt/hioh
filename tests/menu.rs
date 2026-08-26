@@ -17,15 +17,15 @@ fn menu_starts_with_cli_defaults() {
 }
 
 #[test]
-fn menu_clamps_cycles_to_nine() {
+fn menu_clamps_cycles_to_ninety_nine() {
     let defaults = MenuSelection {
         mode: Mode::Box,
-        cycles: 12,
+        cycles: 100,
         seconds: 5,
     };
     let state = MenuState::new(&defaults);
 
-    assert_eq!(state.cycles(), 9);
+    assert_eq!(state.cycles(), 99);
 }
 
 #[test]
@@ -88,10 +88,10 @@ fn menu_does_not_decrement_numeric_options_below_one() {
 }
 
 #[test]
-fn menu_does_not_increment_cycles_above_nine() {
+fn menu_does_not_increment_cycles_above_ninety_nine() {
     let defaults = MenuSelection {
         mode: Mode::Box,
-        cycles: 9,
+        cycles: 99,
         seconds: 1,
     };
     let mut state = MenuState::new(&defaults);
@@ -100,7 +100,7 @@ fn menu_does_not_increment_cycles_above_nine() {
     state.next_field();
     state.increase();
 
-    assert_eq!(state.cycles(), 9);
+    assert_eq!(state.cycles(), 99);
 }
 
 #[test]

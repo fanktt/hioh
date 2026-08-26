@@ -6,7 +6,7 @@ fn cli_mode_is_none_when_no_args() {
     let args = Args::parse_from(["hioh"]);
 
     assert_eq!(args.mode, None);
-    assert_eq!(args.cycles, 3);
+    assert_eq!(args.cycles, 12);
 }
 
 #[test]
@@ -48,8 +48,14 @@ fn cli_rejects_zero_cycles() {
 }
 
 #[test]
-fn cli_rejects_cycles_above_nine() {
-    let result = Args::try_parse_from(["hioh", "box", "--cycles", "10"]);
+fn cli_accepts_ninety_nine_cycles() {
+    let args = Args::parse_from(["hioh", "box", "--cycles", "99"]);
+    assert_eq!(args.cycles, 99);
+}
+
+#[test]
+fn cli_rejects_cycles_above_ninety_nine() {
+    let result = Args::try_parse_from(["hioh", "box", "--cycles", "100"]);
     assert!(result.is_err());
 }
 

@@ -3,7 +3,6 @@ use crate::patterns::{Pattern, PhaseKind};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionStatus {
     Running,
-    Paused,
     Completed,
     Quit,
 }
@@ -11,7 +10,6 @@ pub enum SessionStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionAction {
     None,
-    TogglePause,
     ToggleInfinite,
     Quit,
 }
@@ -54,8 +52,7 @@ impl BreathingSession {
     /// Start a session at host timestamp zero.
     ///
     /// Hosts should pass timestamps from the same monotonic clock to
-    /// advance_to. Time spent while paused does not advance the active
-    /// session or phase.
+    /// advance_to.
     pub fn new(pattern: Pattern, cycles: u32, infinite: bool) -> Result<Self, SessionError> {
         if cycles == 0 {
             return Err(SessionError::ZeroCycles);
@@ -197,22 +194,13 @@ impl BreathingSession {
     fn apply_action(&mut self, action: SessionAction) {
         match action {
             SessionAction::None => {}
-            SessionAction::TogglePause => match self.status {
-                SessionStatus::Running => self.status = SessionStatus::Paused,
-                SessionStatus::Paused => {
-                    self.status = SessionStatus::Running;
-                    self.phase_index = 0;
-                    self.phase_elapsed_ms = 0;
-                }
-                SessionStatus::Completed | SessionStatus::Quit => {}
-            },
             SessionAction::ToggleInfinite => {
-                if matches!(self.status, SessionStatus::Running | SessionStatus::Paused) {
+                if self.status == SessionStatus::Running {
                     self.infinite = !self.infinite;
                 }
             }
             SessionAction::Quit => {
-                if matches!(self.status, SessionStatus::Running | SessionStatus::Paused) {
+                if self.status == SessionStatus::Running {
                     self.status = SessionStatus::Quit;
                 }
             }

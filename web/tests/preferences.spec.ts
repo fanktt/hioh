@@ -42,7 +42,7 @@ test("preferences round-trip the selected pattern and every pattern setting", ()
     settings: {
       box: { seconds: 8n, cycles: 2 },
       equal: { seconds: 6n, cycles: 4 },
-      "four-seven-eight": { seconds: 4n, cycles: 3 },
+      "four-seven-eight": { seconds: 4n, cycles: 12 },
     },
   });
 });
@@ -61,8 +61,8 @@ test("preferences recover from malformed and out-of-range storage", () => {
   expect(loadPreferences(storage)).toEqual({
     pattern: "box",
     settings: {
-      box: { seconds: 1n, cycles: 9 },
-      equal: { seconds: 5n, cycles: 3 },
+      box: { seconds: 1n, cycles: 99 },
+      equal: { seconds: 5n, cycles: 12 },
       "four-seven-eight": { seconds: 2n ** 64n - 1n, cycles: 1 },
     },
   });
