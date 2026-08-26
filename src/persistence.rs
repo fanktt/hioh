@@ -234,10 +234,10 @@ mod tests {
     }
 
     #[test]
-    fn parser_clamps_cycles_to_nine() {
-        let content = "last_mode=box\nbox_seconds=4\nbox_cycles=12\n";
+    fn parser_clamps_cycles_to_ninety_nine() {
+        let content = "last_mode=box\nbox_seconds=4\nbox_cycles=100\n";
         let loaded = parse(content, Mode::Box).unwrap();
-        assert_eq!(loaded.cycles, 9);
+        assert_eq!(loaded.cycles, 99);
     }
 
     #[test]

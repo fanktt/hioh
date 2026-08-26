@@ -1,6 +1,7 @@
 use clap::{Parser, ValueEnum};
 
-pub const MAX_CYCLES: u32 = 9;
+pub const DEFAULT_CYCLES: u32 = 12;
+pub const MAX_CYCLES: u32 = 99;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum Mode {
@@ -17,7 +18,7 @@ pub struct Args {
     #[arg(value_enum)]
     pub mode: Option<Mode>,
 
-    #[arg(short, long, default_value_t = 3, value_parser = clap::value_parser!(u32).range(1..=MAX_CYCLES as i64))]
+    #[arg(short, long, default_value_t = DEFAULT_CYCLES, value_parser = clap::value_parser!(u32).range(1..=MAX_CYCLES as i64))]
     pub cycles: u32,
 
     #[arg(short, long, default_value_t = 5, value_parser = clap::value_parser!(u64).range(1..))]

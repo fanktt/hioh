@@ -8,7 +8,7 @@ use crossterm::{
     terminal::{self, Clear, ClearType},
 };
 
-use crate::cli::{MAX_CYCLES, Mode};
+use crate::cli::{DEFAULT_CYCLES, MAX_CYCLES, Mode};
 use crate::persistence;
 
 const MODES: &[(Mode, &str, &str, &str)] = &[
@@ -157,7 +157,7 @@ impl MenuState {
             self.seconds = saved.seconds;
         } else {
             // No persistence yet: use mode-specific defaults.
-            self.cycles = 3;
+            self.cycles = DEFAULT_CYCLES;
             self.seconds = match mode {
                 Mode::Box => 4,
                 Mode::Equal => 5,

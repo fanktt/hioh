@@ -1,7 +1,7 @@
 import { patternOptions, type BreathingPattern } from "./patterns";
 
 export const PREFERENCES_STORAGE_KEY = "hioh.menu.preferences";
-export const MAX_CYCLES = 9;
+export const MAX_CYCLES = 99;
 export const MAX_SECONDS = 2n ** 64n - 1n;
 
 export type { BreathingPattern } from "./patterns";

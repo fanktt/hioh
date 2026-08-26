@@ -10,7 +10,7 @@ use crossterm::{
     style::{Color, ResetColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
 };
-use hioh::cli::{Args, Mode};
+use hioh::cli::{Args, DEFAULT_CYCLES, Mode};
 use hioh::core::patterns::Pattern;
 use hioh::core::rendering::{
     Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
@@ -20,9 +20,8 @@ use hioh::menu::{MenuSelection, select_session};
 use hioh::persistence;
 use hioh::session::{
     START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
-    countdown_start_line, cycle_status_label, is_infinite_toggle_key_event,
-    is_pause_toggle_key_event, is_quit_key_event, progress_bar_line, progress_bar_width_to_cycle,
-    raw_line,
+    countdown_start_line, cycle_status_label, is_infinite_toggle_key_event, is_quit_key_event,
+    progress_bar_line, progress_bar_width_to_cycle, raw_line,
 };
 
 fn main() -> io::Result<()> {
@@ -37,7 +36,7 @@ fn main() -> io::Result<()> {
         None => {
             let defaults = persistence::load().unwrap_or(MenuSelection {
                 mode: Mode::Box,
-                cycles: 3,
+                cycles: DEFAULT_CYCLES,
                 seconds: 4,
             });
             match select_session(&defaults, colors_enabled) {
@@ -190,10 +189,6 @@ fn run_session(
         };
         let snapshot = session.advance_to(now_ms, action);
 
-        if action == SessionAction::TogglePause && snapshot.status() == SessionStatus::Running {
-            last_phase = None;
-        }
-
         match snapshot.status() {
             SessionStatus::Running => {
                 let phase_key = (snapshot.cycle(), snapshot.phase_index());
@@ -202,9 +197,6 @@ fn run_session(
                 }
                 last_phase = Some(phase_key);
                 draw_running_session(&mut stdout, pattern, snapshot, direction, options)?;
-            }
-            SessionStatus::Paused => {
-                draw_paused_session(&mut stdout, pattern, snapshot, options)?;
             }
             SessionStatus::Completed => {
                 draw_running_session(&mut stdout, pattern, snapshot, direction, options)?;
@@ -215,14 +207,10 @@ fn run_session(
             }
         }
 
-        let sleep_duration = if snapshot.status() == SessionStatus::Paused {
-            Duration::from_millis(100)
-        } else {
-            let elapsed_ms = start.elapsed().as_millis() as u64;
-            let next_tick = ((elapsed_ms / tick_ms) + 1) * tick_ms;
-            let until_next_tick = Duration::from_millis(next_tick.saturating_sub(elapsed_ms));
-            until_next_tick.min(Duration::from_millis(snapshot.remaining_ms()))
-        };
+        let elapsed_ms = start.elapsed().as_millis() as u64;
+        let next_tick = ((elapsed_ms / tick_ms) + 1) * tick_ms;
+        let until_next_tick = Duration::from_millis(next_tick.saturating_sub(elapsed_ms));
+        let sleep_duration = until_next_tick.min(Duration::from_millis(snapshot.remaining_ms()));
         pending_action = sleep_or_session_action(sleep_duration, Some(&start))?;
     }
 }
@@ -312,43 +300,6 @@ fn draw_running_session(
     stdout.flush()
 }
 
-fn draw_paused_session(
-    stdout: &mut impl Write,
-    pattern: &Pattern,
-    snapshot: SessionSnapshot,
-    options: RenderOptions,
-) -> io::Result<()> {
-    let cycle_label = cycle_status_label(
-        snapshot.cycle(),
-        snapshot.total_cycles(),
-        snapshot.infinite(),
-        options.plain,
-    );
-    let (_, terminal_height) = terminal::size().unwrap_or((0, 0));
-    let top_row = bottom_anchor_row(terminal_height, 2);
-    execute!(stdout, Clear(ClearType::All), cursor::MoveTo(0, top_row))?;
-    if options.colors_enabled {
-        execute!(stdout, SetForegroundColor(Color::DarkGrey))?;
-    }
-    write!(
-        stdout,
-        "{}",
-        raw_line(format_args!(
-            "[Mode: {}] [Paused] [Cycle: {cycle_label}]",
-            pattern.display_name()
-        ))
-    )?;
-    write!(
-        stdout,
-        "{}",
-        raw_line("press p continue   i infinite   q quit")
-    )?;
-    if options.colors_enabled {
-        execute!(stdout, ResetColor)?;
-    }
-    stdout.flush()
-}
-
 fn show_elapsed(stdout: &mut impl Write, active_elapsed_ms: u64, complete: bool) -> io::Result<()> {
     let total_seconds = active_elapsed_ms / 1_000;
     let mins = total_seconds / 60;
@@ -421,9 +372,6 @@ fn session_action_requested() -> io::Result<SessionAction> {
         }
         if is_infinite_toggle_key_event(key) {
             return Ok(SessionAction::ToggleInfinite);
-        }
-        if is_pause_toggle_key_event(key) {
-            return Ok(SessionAction::TogglePause);
         }
     }
 

@@ -1,11 +1,9 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use hioh::session::{
-    START_DELAY_SECONDS, active_elapsed, aligned_phase_label, bottom_anchor_row,
-    countdown_anchor_row, countdown_start_line, countdown_values, cycle_status_label,
-    is_infinite_toggle_key_event, is_pause_toggle_key_event, is_quit_key, is_quit_key_event,
-    next_cycle_after_iteration, progress_bar_line, progress_bar_width_to_cycle, raw_line,
+    START_DELAY_SECONDS, aligned_phase_label, bottom_anchor_row, countdown_anchor_row,
+    countdown_start_line, countdown_values, cycle_status_label, is_infinite_toggle_key_event,
+    is_quit_key, is_quit_key_event, progress_bar_line, progress_bar_width_to_cycle, raw_line,
 };
-use std::time::Duration;
 
 #[test]
 fn start_countdown_waits_three_seconds() {
@@ -62,48 +60,10 @@ fn i_key_toggles_infinite_mode() {
 }
 
 #[test]
-fn p_key_toggles_pause_mode() {
-    assert!(is_pause_toggle_key_event(KeyEvent::new(
-        KeyCode::Char('p'),
-        KeyModifiers::NONE,
-    )));
-    assert!(is_pause_toggle_key_event(KeyEvent::new(
-        KeyCode::Char('P'),
-        KeyModifiers::SHIFT,
-    )));
-    assert!(!is_pause_toggle_key_event(KeyEvent::new(
-        KeyCode::Char('p'),
-        KeyModifiers::CONTROL,
-    )));
-    assert!(!is_pause_toggle_key_event(KeyEvent::new(
-        KeyCode::Char('i'),
-        KeyModifiers::NONE,
-    )));
-}
-
-#[test]
 fn cycle_status_label_shows_finite_or_infinite_limit() {
     assert_eq!(cycle_status_label(2, 3, false, false), "2/3");
     assert_eq!(cycle_status_label(2, 3, true, false), "2/∞");
     assert_eq!(cycle_status_label(2, 3, true, true), "2/inf");
-}
-
-#[test]
-fn resume_from_pause_restarts_same_cycle() {
-    assert_eq!(next_cycle_after_iteration(2, true), 2);
-}
-
-#[test]
-fn completed_cycle_advances_to_next_cycle() {
-    assert_eq!(next_cycle_after_iteration(2, false), 3);
-}
-
-#[test]
-fn active_elapsed_excludes_paused_duration() {
-    assert_eq!(
-        active_elapsed(Duration::from_secs(10), Duration::from_secs(4)),
-        Duration::from_secs(6)
-    );
 }
 
 #[test]

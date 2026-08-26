@@ -1,5 +1,4 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use std::time::Duration;
 
 pub const START_DELAY_SECONDS: u64 = 3;
 const PHASE_LABEL_WIDTH: usize = 6;
@@ -25,11 +24,6 @@ pub fn is_quit_key_event(key: KeyEvent) -> bool {
 
 pub fn is_infinite_toggle_key_event(key: KeyEvent) -> bool {
     matches!(key.code, KeyCode::Char('i') | KeyCode::Char('I'))
-        && !key.modifiers.contains(KeyModifiers::CONTROL)
-}
-
-pub fn is_pause_toggle_key_event(key: KeyEvent) -> bool {
-    matches!(key.code, KeyCode::Char('p') | KeyCode::Char('P'))
         && !key.modifiers.contains(KeyModifiers::CONTROL)
 }
 
@@ -82,16 +76,4 @@ pub fn cycle_status_label(
     };
 
     format!("{current_cycle}/{total}")
-}
-
-pub fn next_cycle_after_iteration(current_cycle: u32, restart_from_inhale: bool) -> u32 {
-    if restart_from_inhale {
-        current_cycle
-    } else {
-        current_cycle.saturating_add(1)
-    }
-}
-
-pub fn active_elapsed(total_elapsed: Duration, paused_duration: Duration) -> Duration {
-    total_elapsed.saturating_sub(paused_duration)
 }

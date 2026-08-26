@@ -6,7 +6,7 @@ export const patternOptions = [
     description: "All four phases, equal duration",
     usesDuration: true,
     defaultSeconds: 4,
-    defaultCycles: 3,
+    defaultCycles: 12,
   },
   {
     id: "equal",
@@ -15,7 +15,7 @@ export const patternOptions = [
     description: "Simple in-and-out rhythm",
     usesDuration: true,
     defaultSeconds: 5,
-    defaultCycles: 3,
+    defaultCycles: 12,
   },
   {
     id: "four-seven-eight",
@@ -24,7 +24,7 @@ export const patternOptions = [
     description: "Fixed timing; relax & sleep",
     usesDuration: false,
     defaultSeconds: 4,
-    defaultCycles: 3,
+    defaultCycles: 12,
   },
 ] as const;
 

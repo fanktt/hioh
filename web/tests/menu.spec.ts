@@ -17,7 +17,7 @@ test("menu state selects every pattern and keeps per-pattern settings", () => {
 
   state = selectPattern(state, 1);
   expect(state.pattern).toBe("equal");
-  expect(state.settings.equal).toEqual({ seconds: 5n, cycles: 3 });
+  expect(state.settings.equal).toEqual({ seconds: 5n, cycles: 12 });
 
   state = moveMenuFocus(state, "next");
   expect(state.focus).toBe("seconds");
@@ -27,7 +27,7 @@ test("menu state selects every pattern and keeps per-pattern settings", () => {
   state = moveMenuFocus(state, "next");
   expect(state.focus).toBe("cycles");
   state = adjustMenu(state, 1);
-  expect(state.settings.equal.cycles).toBe(4);
+  expect(state.settings.equal.cycles).toBe(13);
 
   state = moveMenuFocus(state, "previous");
   state = moveMenuFocus(state, "previous");
@@ -39,11 +39,11 @@ test("menu state selects every pattern and keeps per-pattern settings", () => {
   expect(state.focus).toBe("cycles");
   state = selectPattern(state, -1);
   expect(state.pattern).toBe("equal");
-  expect(state.settings.equal).toEqual({ seconds: 6n, cycles: 4 });
+  expect(state.settings.equal).toEqual({ seconds: 6n, cycles: 13 });
 
   state = selectPattern(state, -1);
   expect(state.pattern).toBe("box");
-  expect(state.settings.box).toEqual({ seconds: 4n, cycles: 3 });
+  expect(state.settings.box).toEqual({ seconds: 4n, cycles: 12 });
 });
 
 test("menu values follow native bounds and fixed patterns skip duration", () => {

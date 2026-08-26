@@ -28,7 +28,6 @@ cargo run -- box --cycles 1 --seconds 1 --tick-ms 50
 During a breathing session:
 
 - Press `i` to toggle infinite mode on or off.
-- Press `p` to pause; press `p` again to continue from inhale.
 - Press `q`, `Esc`, or `Ctrl-C` to quit.
 
 ## Modes
