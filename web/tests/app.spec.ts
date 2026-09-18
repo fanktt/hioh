@@ -50,20 +50,70 @@ test("plays audio cues on phase transitions when sound is on", async ({ page }) 
   const { cues, audio } = await readAudioState(page);
   expect(cues.slice(0, 5)).toEqual(["inhale", "hold", "exhale", "hold", "inhale"]);
   expect(audio.created).toBe(1);
-  expect(audio.oscillators.length).toBe(cues.length);
-  const first = audio.oscillators[0];
-  expect(first.type).toBe("sine");
-  expect(first.fromHz).toBe(220);
-  expect(first.toHz).toBe(293.66);
-  expect(first.gain).toBe(0.12);
-  expect(first.gainRamps).toEqual([0.12, 0.0001]);
+  // Every cue schedules at least one noise layer (the exhale has three).
+  expect(audio.sources.length).toBeGreaterThan(cues.length);
+  const first = audio.sources[0];
+  expect(first.filterType).toBe("lowpass");
+  expect(first.fromHz).toBe(350);
+  expect(first.toHz).toBe(900);
+  expect(first.gain).toBe(0.3);
+  expect(first.gainRamps).toEqual([0.3, 0.0001]);
+  expect(first.echoDelays).toBe(1);
 
   await page.keyboard.press("q");
   await expect(status).toHaveAttribute("data-screen", "summary");
   await page.waitForTimeout(400);
   const afterQuit = await readAudioState(page);
   expect(afterQuit.cues.length).toBe(cues.length);
-  expect(afterQuit.audio.oscillators.length).toBe(audio.oscillators.length);
+  expect(afterQuit.audio.sources.length).toBe(audio.sources.length);
+});
+
+test("plays the end chime once when a session completes naturally", async ({ page }) => {
+  await installRecordingAudioContext(page);
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  const rows = page.locator(".xterm-rows");
+  await expect(status).toHaveAttribute("data-screen", "menu", { timeout: 30_000 });
+  await expect(status).toContainText("4s; 12 Cycles");
+  await page.locator(".xterm").click();
+
+  // Box navigates Pattern -> Duration -> Cycles -> Sound. Each press is
+  // followed by a retrying assertion, so the test waits for xterm's async
+  // screen flush instead of racing ahead of it.
+  await expect(rows).toContainText(/>\s*Pattern:/);
+  await page.keyboard.press("ArrowDown");
+  await expect(rows).toContainText(/>\s*Duration:/);
+  await page.keyboard.press("ArrowDown");
+  await expect(rows).toContainText(/>\s*Cycles:\s*12(?!\d)/);
+
+  for (let i = 0; i < 11; i++) {
+    await page.keyboard.press("ArrowLeft");
+  }
+  await expect(status).toContainText("4s; 1 Cycles");
+
+  await page.keyboard.press("ArrowDown");
+  await expect(rows).toContainText(/>\s*Sound:\s*off/);
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toContainText(/>\s*Sound:\s*on/);
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "summary", { timeout: 10_000 });
+  await expect(status).toContainText("Session complete");
+  await page.waitForTimeout(200);
+
+  const { cues, audio } = await readAudioState(page);
+  expect(cues[cues.length - 1]).toBe("end-chime");
+  expect(cues.filter((cue) => cue === "end-chime")).toHaveLength(1);
+  // The chime is the C-major pad: three soft sine tones.
+  expect(audio.oscillators.length).toBe(3);
+  for (const oscillator of audio.oscillators) {
+    expect(oscillator.type).toBe("sine");
+    expect(oscillator.gain).toBe(0.09);
+    expect(oscillator.gainRamps).toEqual([0.09, 0.0001]);
+  }
+  expect(audio.oscillators.map((oscillator) => oscillator.fromHz)).toEqual([
+    261.63, 329.63, 392.0,
+  ]);
 });
 
 test("creates no audio context when sound is off", async ({ page }) => {
@@ -80,13 +130,13 @@ test("creates no audio context when sound is off", async ({ page }) => {
   const { cues, audio } = await readAudioState(page);
   expect(cues).toEqual([]);
   expect(audio.created).toBe(0);
-  expect(audio.oscillators).toEqual([]);
+  expect(audio.sources).toEqual([]);
 
   await page.keyboard.press("q");
   await expect(status).toHaveAttribute("data-screen", "summary");
 });
 
-test("queues no oscillators while the audio context is suspended", async ({ page }) => {
+test("queues no noise layers while the audio context is suspended", async ({ page }) => {
   await installRecordingAudioContext(page, { resumeBehavior: "pending" });
   await page.goto("./?test=1");
   const status = page.locator("#app-status");
@@ -105,7 +155,7 @@ test("queues no oscillators while the audio context is suspended", async ({ page
   expect(cues.length).toBeGreaterThan(0);
   expect(audio.created).toBe(1);
   expect(audio.resumeCalls).toBe(1);
-  expect(audio.oscillators).toEqual([]);
+  expect(audio.sources).toEqual([]);
 
   await page.keyboard.press("q");
   await expect(status).toHaveAttribute("data-screen", "summary");
@@ -148,11 +198,38 @@ async function installRecordingAudioContext(
       resumeCalls: 0,
       state: "suspended",
       resumeBehavior,
-      oscillators: [] as Array<Record<string, unknown>>,
+      sources: [] as Array<NodeRecord>,
+      oscillators: [] as Array<NodeRecord>,
+      delays: 0,
     };
     const audioState = (
-      window as unknown as { __hiohAudio: { created: number; resumeCalls: number; state: string; resumeBehavior: string; oscillators: unknown[] } }
+      window as unknown as {
+        __hiohAudio: {
+          created: number;
+          resumeCalls: number;
+          state: string;
+          resumeBehavior: string;
+          sources: Array<NodeRecord>;
+          oscillators: Array<NodeRecord>;
+          delays: number;
+        };
+      }
     ).__hiohAudio;
+    // Oscillator + noise layers are created node-by-node, so the fake links
+    // whatever is created while a node is "current" back to it.
+    interface NodeRecord {
+      type: string | null;
+      filterType: string | null;
+      fromHz: number | null;
+      toHz: number | null;
+      q: number | null;
+      gain: number | null;
+      gainRamps: number[];
+      echoDelays: number;
+      startedAt: number | null;
+      stoppedAt: number | null;
+    }
+    let current: NodeRecord | null = null;
     class FakeAudioContext {
       state: string;
       currentTime: number;
@@ -177,27 +254,95 @@ async function installRecordingAudioContext(
         return Promise.resolve();
       }
 
-      createOscillator() {
-        const record: {
-          type: OscillatorType | null;
-          fromHz: number | null;
-          toHz: number | null;
-          gain: number | null;
-          gainRamps: number[];
-          startedAt: number | null;
-          stoppedAt: number | null;
-        } = {
+      createBuffer(_channels: number, length: number, sampleRate: number) {
+        return {
+          length,
+          sampleRate,
+          getChannelData: () => new Float32Array(length * (_channels / Math.max(_channels, 1)) || length),
+        };
+      }
+
+      createBufferSource() {
+        const sourceRecord: NodeRecord = {
           type: null,
+          filterType: null,
           fromHz: null,
           toHz: null,
+          q: null,
           gain: null,
           gainRamps: [],
+          echoDelays: 0,
           startedAt: null,
           stoppedAt: null,
         };
+        current = sourceRecord;
+        audioState.sources.push(sourceRecord);
+        return {
+          buffer: null,
+          loop: false,
+          connect: () => {},
+          start: (time: number) => {
+            sourceRecord.startedAt = time;
+          },
+          stop: (time: number) => {
+            sourceRecord.stoppedAt = time;
+          },
+        };
+      }
+
+      createBiquadFilter() {
+        const record = current;
+        return {
+          frequency: {
+            setValueAtTime: (value: number) => {
+              if (record) record.fromHz = value;
+            },
+            linearRampToValueAtTime: (value: number) => {
+              if (record) record.toHz = value;
+            },
+          },
+          Q: {
+            set value(q: number) {
+              if (record) record.q = q;
+            },
+          },
+          set type(value: string) {
+            if (record) record.filterType = value;
+          },
+          get type() {
+            return record?.filterType ?? "";
+          },
+          connect: () => {},
+        };
+      }
+
+      createDelay() {
+        audioState.delays += 1;
+        if (current) current.echoDelays = (current.echoDelays as number) + 1;
+        return {
+          delayTime: { set value(_: number) {} },
+          connect: () => {},
+        };
+      }
+
+      createOscillator() {
+        const record: NodeRecord = {
+          type: null,
+          filterType: null,
+          fromHz: null,
+          toHz: null,
+          q: null,
+          gain: null,
+          gainRamps: [],
+          echoDelays: 0,
+          startedAt: null,
+          stoppedAt: null,
+        };
+        audioState.oscillators.push(record);
+        current = record;
         return {
           get type(): OscillatorType | null {
-            return record.type;
+            return record.type as OscillatorType | null;
           },
           set type(value: OscillatorType) {
             record.type = value;
@@ -210,16 +355,9 @@ async function installRecordingAudioContext(
               record.toHz = value;
             },
           },
-          connect: (destination: { __gainRecord?: { set: number | null; ramps: number[] } }) => {
-            record.gain = destination.__gainRecord?.set ?? null;
-            record.gainRamps = destination.__gainRecord
-              ? [...destination.__gainRecord.ramps]
-              : [];
-            return destination;
-          },
+          connect: () => {},
           start: (time: number) => {
             record.startedAt = time;
-            audioState.oscillators.push(record);
           },
           stop: (time: number) => {
             record.stoppedAt = time;
@@ -228,18 +366,15 @@ async function installRecordingAudioContext(
       }
 
       createGain() {
-        const gainRecord: { set: number | null; ramps: number[] } = {
-          set: null,
-          ramps: [],
-        };
+        const record = current;
         return {
-          __gainRecord: gainRecord,
           gain: {
+            value: 1,
             setValueAtTime: (value: number) => {
-              gainRecord.set = value;
+              if (record) record.gain = value;
             },
             linearRampToValueAtTime: (value: number) => {
-              gainRecord.ramps.push(value);
+              if (record) record.gainRamps.push(value);
             },
           },
           connect: () => {},
@@ -255,6 +390,15 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
   audio: {
     created: number;
     resumeCalls: number;
+    sources: Array<{
+      filterType: string | null;
+      fromHz: number | null;
+      toHz: number | null;
+      q: number | null;
+      gain: number | null;
+      gainRamps: number[];
+      echoDelays: number;
+    }>;
     oscillators: Array<{
       type: string | null;
       fromHz: number | null;
@@ -270,6 +414,15 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
       __hiohAudio: {
         created: number;
         resumeCalls: number;
+        sources: Array<{
+          filterType: string | null;
+          fromHz: number | null;
+          toHz: number | null;
+          q: number | null;
+          gain: number | null;
+          gainRamps: number[];
+          echoDelays: number;
+        }>;
         oscillators: Array<{
           type: string | null;
           fromHz: number | null;
@@ -284,6 +437,7 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
       audio: {
         created: state.__hiohAudio.created,
         resumeCalls: state.__hiohAudio.resumeCalls,
+        sources: [...state.__hiohAudio.sources],
         oscillators: [...state.__hiohAudio.oscillators],
       },
     };
