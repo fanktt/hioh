@@ -10,7 +10,7 @@ cd "$ROOT_DIR"
 # Pins matching .github/workflows/ci.yml and scripts/verify.sh.
 PNPM_VERSION="11.5.0"
 WASM_PACK_VERSION="0.15.0"
-WASM_BINDGEN_VERSION="0.2.127"
+WASM_BINDGEN_VERSION="0.2.128"
 WASM_TARGET="wasm32-unknown-unknown"
 
 export DEBIAN_FRONTEND=noninteractive
