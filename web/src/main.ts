@@ -12,7 +12,7 @@ import {
   type MenuField,
   type MenuState,
 } from "./menu";
-import { audioCueForTransition, playCue } from "./audio-cue";
+import { audioCueForTransition, playCue, prepareAudio } from "./audio-cue";
 import { patternPreview } from "./patterns";
 import { loadPreferences, savePreferences } from "./preferences";
 import { phaseLabelStyleCode } from "./session-rendering";
@@ -324,6 +324,9 @@ function restartApp(): void {
 }
 
 function startCountdown(): void {
+  if (menuState.sound) {
+    prepareAudio();
+  }
   countdown = { startedAt: performance.now(), remaining: START_DELAY_SECONDS };
   renderCountdown();
 }
@@ -335,7 +338,7 @@ function startSession(): void {
   screen = "session";
   lastSessionView = null;
   lastSessionRenderAt = 0;
-  renderSession(readSessionView(session));
+  renderSessionState(readSessionView(session), 0);
 }
 
 function advanceSession(now: number): void {
@@ -414,7 +417,9 @@ function renderSessionState(view: SessionView, renderedAt: number | null = null)
     const cue = audioCueForTransition(previousPhaseLabel, view.phaseLabel);
     if (cue) {
       playCue(cue);
-      cueLog.push(cue);
+      if (testMode) {
+        cueLog.push(cue);
+      }
     }
   }
   renderSession(view);

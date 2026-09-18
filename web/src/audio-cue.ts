@@ -66,36 +66,54 @@ export function toneForCue(cue: AudioCue): CueTone {
 }
 
 let audioContext: AudioContext | null = null;
+let audioPreparing = false;
 let audioUnavailable = false;
 
-function ensureAudioContext(): AudioContext | null {
+// Called from a user gesture (starting the countdown) so the browser's
+// autoplay policy has time to allow playback before the first cue.
+export function prepareAudio(): void {
   if (audioUnavailable) {
-    return null;
+    return;
   }
-  if (!audioContext) {
-    try {
-      const context = new AudioContext();
-      audioContext = context;
-    } catch {
-      audioUnavailable = true;
-      return null;
-    }
+  if (audioContext) {
+    resumeAudio();
+    return;
   }
-  return audioContext;
+  try {
+    audioContext = new AudioContext();
+  } catch {
+    audioUnavailable = true;
+    return;
+  }
+  resumeAudio();
 }
 
-export function playCue(cue: AudioCue): void {
-  try {
-    const context = ensureAudioContext();
-    if (!context) {
-      return;
-    }
-    if (context.state === "suspended") {
-      void context.resume().catch(() => {
-        audioUnavailable = true;
-      });
-    }
+function resumeAudio(): void {
+  const context = audioContext;
+  if (!context || audioPreparing || context.state === "running") {
+    return;
+  }
+  audioPreparing = true;
+  context.resume().then(
+    () => {
+      audioPreparing = false;
+    },
+    () => {
+      audioPreparing = false;
+      audioUnavailable = true;
+    },
+  );
+}
 
+// Cues are only scheduled on a running context: a suspended context never
+// advances its clock, so scheduling there would queue every cue and burst
+// them all at once once playback becomes allowed.
+export function playCue(cue: AudioCue): void {
+  const context = audioContext;
+  if (!context || audioUnavailable || context.state !== "running") {
+    return;
+  }
+  try {
     const tone = toneForCue(cue);
     const durationSeconds = tone.durationMs / 1_000;
     const now = context.currentTime;
