@@ -1,5 +1,295 @@
 import { expect, test } from "@playwright/test";
 
+test("menu shows a persisted Sound field defaulting to off", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  const rows = page.locator(".xterm-rows");
+  await page.locator(".xterm").click();
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  await expect(rows).toContainText("Sound: off");
+
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toContainText("Sound: on");
+  await page.keyboard.press("ArrowLeft");
+  await expect(rows).toContainText("Sound: off");
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toContainText("Sound: on");
+
+  await page.reload();
+  await page.locator(".xterm").click();
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(rows).toContainText("Sound: on");
+});
+
+test("plays audio cues on phase transitions when sound is on", async ({ page }) => {
+  await installRecordingAudioContext(page);
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await page.locator(".xterm").click();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        () => ((window as unknown as Record<string, string[]>).__hiohCueLog).length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(5);
+
+  const { cues, audio } = await readAudioState(page);
+  expect(cues.slice(0, 5)).toEqual(["inhale", "hold", "exhale", "hold", "inhale"]);
+  expect(audio.created).toBe(1);
+  expect(audio.oscillators.length).toBe(cues.length);
+  const first = audio.oscillators[0];
+  expect(first.type).toBe("sine");
+  expect(first.fromHz).toBe(220);
+  expect(first.toHz).toBe(293.66);
+  expect(first.gain).toBe(0.12);
+  expect(first.gainRamps).toEqual([0.12, 0.0001]);
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+  await page.waitForTimeout(400);
+  const afterQuit = await readAudioState(page);
+  expect(afterQuit.cues.length).toBe(cues.length);
+  expect(afterQuit.audio.oscillators.length).toBe(audio.oscillators.length);
+});
+
+test("creates no audio context when sound is off", async ({ page }) => {
+  await installRecordingAudioContext(page);
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await page.waitForTimeout(1_000);
+  await expect(status).toHaveAttribute("data-screen", "session");
+
+  const { cues, audio } = await readAudioState(page);
+  expect(cues).toEqual([]);
+  expect(audio.created).toBe(0);
+  expect(audio.oscillators).toEqual([]);
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+});
+
+test("queues no oscillators while the audio context is suspended", async ({ page }) => {
+  await installRecordingAudioContext(page, { resumeBehavior: "pending" });
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await page.locator(".xterm").click();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await page.waitForTimeout(1_500);
+  await expect(status).toHaveAttribute("data-screen", "session");
+
+  const { cues, audio } = await readAudioState(page);
+  expect(cues.length).toBeGreaterThan(0);
+  expect(audio.created).toBe(1);
+  expect(audio.resumeCalls).toBe(1);
+  expect(audio.oscillators).toEqual([]);
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+});
+
+test("keeps the session running when audio is unavailable", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await installRecordingAudioContext(page, { resumeBehavior: "reject" });
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await page.locator(".xterm").click();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await page.waitForTimeout(1_500);
+  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toContainText("Breathing");
+
+  const { cues } = await readAudioState(page);
+  expect(cues.length).toBeGreaterThan(0);
+  expect(pageErrors).toEqual([]);
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+  await expect(status).toContainText("Session ended");
+});
+
+async function installRecordingAudioContext(
+  page: import("@playwright/test").Page,
+  options: { resumeBehavior?: "resolve" | "pending" | "reject" } = {},
+): Promise<void> {
+  await page.addInitScript((resumeBehavior) => {
+    (window as unknown as Record<string, unknown>).__hiohAudio = {
+      created: 0,
+      resumeCalls: 0,
+      state: "suspended",
+      resumeBehavior,
+      oscillators: [] as Array<Record<string, unknown>>,
+    };
+    const audioState = (
+      window as unknown as { __hiohAudio: { created: number; resumeCalls: number; state: string; resumeBehavior: string; oscillators: unknown[] } }
+    ).__hiohAudio;
+    class FakeAudioContext {
+      state: string;
+      currentTime: number;
+      destination: object;
+
+      constructor() {
+        audioState.created += 1;
+        this.state = audioState.state;
+        this.currentTime = 0;
+        this.destination = {};
+      }
+
+      resume(): Promise<void> {
+        audioState.resumeCalls += 1;
+        if (audioState.resumeBehavior === "reject") {
+          return Promise.reject(new Error("autoplay blocked"));
+        }
+        if (audioState.resumeBehavior === "pending") {
+          return new Promise(() => {});
+        }
+        this.state = "running";
+        return Promise.resolve();
+      }
+
+      createOscillator() {
+        const record: {
+          type: OscillatorType | null;
+          fromHz: number | null;
+          toHz: number | null;
+          gain: number | null;
+          gainRamps: number[];
+          startedAt: number | null;
+          stoppedAt: number | null;
+        } = {
+          type: null,
+          fromHz: null,
+          toHz: null,
+          gain: null,
+          gainRamps: [],
+          startedAt: null,
+          stoppedAt: null,
+        };
+        return {
+          get type(): OscillatorType | null {
+            return record.type;
+          },
+          set type(value: OscillatorType) {
+            record.type = value;
+          },
+          frequency: {
+            setValueAtTime: (value: number) => {
+              record.fromHz = value;
+            },
+            linearRampToValueAtTime: (value: number) => {
+              record.toHz = value;
+            },
+          },
+          connect: (destination: { __gainRecord?: { set: number | null; ramps: number[] } }) => {
+            record.gain = destination.__gainRecord?.set ?? null;
+            record.gainRamps = destination.__gainRecord
+              ? [...destination.__gainRecord.ramps]
+              : [];
+            return destination;
+          },
+          start: (time: number) => {
+            record.startedAt = time;
+            audioState.oscillators.push(record);
+          },
+          stop: (time: number) => {
+            record.stoppedAt = time;
+          },
+        };
+      }
+
+      createGain() {
+        const gainRecord: { set: number | null; ramps: number[] } = {
+          set: null,
+          ramps: [],
+        };
+        return {
+          __gainRecord: gainRecord,
+          gain: {
+            setValueAtTime: (value: number) => {
+              gainRecord.set = value;
+            },
+            linearRampToValueAtTime: (value: number) => {
+              gainRecord.ramps.push(value);
+            },
+          },
+          connect: () => {},
+        };
+      }
+    }
+    window.AudioContext = FakeAudioContext as unknown as typeof AudioContext;
+  }, options.resumeBehavior ?? "resolve");
+}
+
+async function readAudioState(page: import("@playwright/test").Page): Promise<{
+  cues: string[];
+  audio: {
+    created: number;
+    resumeCalls: number;
+    oscillators: Array<{
+      type: string | null;
+      fromHz: number | null;
+      toHz: number | null;
+      gain: number | null;
+      gainRamps: number[];
+    }>;
+  };
+}> {
+  return page.evaluate(() => {
+    const state = (window as unknown as {
+      __hiohCueLog: string[];
+      __hiohAudio: {
+        created: number;
+        resumeCalls: number;
+        oscillators: Array<{
+          type: string | null;
+          fromHz: number | null;
+          toHz: number | null;
+          gain: number | null;
+          gainRamps: number[];
+        }>;
+      };
+    });
+    return {
+      cues: [...state.__hiohCueLog],
+      audio: {
+        created: state.__hiohAudio.created,
+        resumeCalls: state.__hiohAudio.resumeCalls,
+        oscillators: [...state.__hiohAudio.oscillators],
+      },
+    };
+  });
+}
+
 test("starts the default Box Session and returns to the menu after completion", async ({
   page,
 }) => {
