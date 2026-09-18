@@ -169,6 +169,7 @@ function renderMenu(): void {
       ? [field("seconds", "Duration", `${settings.seconds} s`)]
       : [style("  Duration: fixed 4s / 7s / 8s", "90")]),
     field("cycles", "Cycles", `${settings.cycles}`),
+    field("sound", "Sound", menuState.sound ? "on" : "off"),
     "",
     style(`  ${option.description}.`, "90"),
     "",

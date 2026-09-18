@@ -21,12 +21,13 @@ export {
 } from "./preferences";
 export { patternOption, patternOptions, type PatternOption } from "./patterns";
 
-export type MenuField = "pattern" | "seconds" | "cycles";
+export type MenuField = "pattern" | "seconds" | "cycles" | "sound";
 export type MenuFocusDirection = "next" | "previous";
 
 export type MenuState = Readonly<{
   pattern: BreathingPattern;
   settings: Readonly<Record<BreathingPattern, PatternSettings>>;
+  sound: boolean;
   focus: MenuField;
 }>;
 
@@ -36,6 +37,7 @@ export function createMenuState(
   return {
     pattern: preferences.pattern,
     settings: cloneSettings(preferences.settings),
+    sound: preferences.sound,
     focus: "pattern",
   };
 }
@@ -48,6 +50,7 @@ export function menuPreferences(state: MenuState): MenuPreferences {
   return {
     pattern: state.pattern,
     settings: cloneSettings(state.settings),
+    sound: state.sound,
   };
 }
 
@@ -77,6 +80,9 @@ export function selectPattern(state: MenuState, direction: 1 | -1): MenuState {
 }
 
 export function adjustMenu(state: MenuState, direction: 1 | -1): MenuState {
+  if (state.focus === "sound") {
+    return { ...state, sound: direction > 0 };
+  }
   const settings = currentPatternSettings(state);
   if (state.focus === "seconds" && patternOption(state.pattern).usesDuration) {
     const current = typeof settings.seconds === "bigint" ? settings.seconds : 1n;
@@ -109,8 +115,8 @@ export function adjustMenu(state: MenuState, direction: 1 | -1): MenuState {
 
 function fieldsFor(pattern: BreathingPattern): readonly MenuField[] {
   return patternOption(pattern).usesDuration
-    ? ["pattern", "seconds", "cycles"]
-    : ["pattern", "cycles"];
+    ? ["pattern", "seconds", "cycles", "sound"]
+    : ["pattern", "cycles", "sound"];
 }
 
 function cloneSettings(

@@ -1,5 +1,32 @@
 import { expect, test } from "@playwright/test";
 
+test("menu shows a persisted Sound field defaulting to off", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  const rows = page.locator(".xterm-rows");
+  await page.locator(".xterm").click();
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  await expect(rows).toContainText("Sound: off");
+
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toContainText("Sound: on");
+  await page.keyboard.press("ArrowLeft");
+  await expect(rows).toContainText("Sound: off");
+  await page.keyboard.press("ArrowRight");
+  await expect(rows).toContainText("Sound: on");
+
+  await page.reload();
+  await page.locator(".xterm").click();
+  await expect(status).toHaveAttribute("data-screen", "menu");
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(rows).toContainText("Sound: on");
+});
+
 test("starts the default Box Session and returns to the menu after completion", async ({
   page,
 }) => {

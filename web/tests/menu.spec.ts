@@ -8,6 +8,7 @@ import {
   moveMenuFocus,
   selectPattern,
 } from "../src/menu";
+import { defaultPreferences } from "../src/preferences";
 
 test("menu state selects every pattern and keeps per-pattern settings", () => {
   let state = createMenuState();
@@ -83,7 +84,26 @@ test("menu values follow native bounds and fixed patterns skip duration", () => 
   expect(state.focus).toBe("cycles");
 });
 
-test("menu exposes only pattern, duration, and cycle fields", () => {
+test("menu toggles sound on and off and carries it into preferences", () => {
+  let state = createMenuState({ ...defaultPreferences(), sound: true });
+
+  expect(state.sound).toBe(true);
+  state = moveMenuFocus(state, "next");
+  state = moveMenuFocus(state, "next");
+  state = moveMenuFocus(state, "next");
+  expect(state.focus).toBe("sound");
+
+  state = adjustMenu(state, 1);
+  expect(state.sound).toBe(true);
+  state = adjustMenu(state, -1);
+  expect(state.sound).toBe(false);
+  state = adjustMenu(state, -1);
+  expect(state.sound).toBe(false);
+
+  expect(menuPreferences(state).sound).toBe(false);
+});
+
+test("menu exposes pattern, duration, cycle, and sound fields", () => {
   let state = createMenuState();
 
   state = moveMenuFocus(state, "next");
@@ -91,9 +111,13 @@ test("menu exposes only pattern, duration, and cycle fields", () => {
   state = moveMenuFocus(state, "next");
   expect(state.focus).toBe("cycles");
   state = moveMenuFocus(state, "next");
-  expect(state.focus).toBe("cycles");
+  expect(state.focus).toBe("sound");
+  state = moveMenuFocus(state, "next");
+  expect(state.focus).toBe("sound");
 
   state = { ...state, pattern: "four-seven-eight" };
+  state = moveMenuFocus(state, "previous");
+  expect(state.focus).toBe("cycles");
   state = moveMenuFocus(state, "previous");
   expect(state.focus).toBe("pattern");
 });

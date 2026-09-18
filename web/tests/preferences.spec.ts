@@ -28,6 +28,7 @@ test("preferences round-trip the selected pattern and every pattern setting", ()
   savePreferences(
     {
       pattern: "equal",
+      sound: true,
       settings: {
         ...preferences.settings,
         box: { seconds: 8n, cycles: 2 },
@@ -39,12 +40,26 @@ test("preferences round-trip the selected pattern and every pattern setting", ()
 
   expect(loadPreferences(storage)).toEqual({
     pattern: "equal",
+    sound: true,
     settings: {
       box: { seconds: 8n, cycles: 2 },
       equal: { seconds: 6n, cycles: 4 },
       "four-seven-eight": { seconds: 4n, cycles: 12 },
     },
   });
+});
+
+test("preferences normalize an invalid sound value to off", () => {
+  const storage = new MemoryStorage();
+  storage.value = JSON.stringify({
+    pattern: "box",
+    sound: "yes",
+    settings: {},
+  });
+
+  const loaded = loadPreferences(storage);
+  expect(loaded.sound).toBe(false);
+  expect(loaded).toEqual(defaultPreferences());
 });
 
 test("preferences recover from malformed and out-of-range storage", () => {
@@ -60,6 +75,7 @@ test("preferences recover from malformed and out-of-range storage", () => {
 
   expect(loadPreferences(storage)).toEqual({
     pattern: "box",
+    sound: false,
     settings: {
       box: { seconds: 1n, cycles: 99 },
       equal: { seconds: 5n, cycles: 12 },

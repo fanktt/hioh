@@ -14,6 +14,7 @@ export type PatternSettings = Readonly<{
 export type MenuPreferences = Readonly<{
   pattern: BreathingPattern;
   settings: Readonly<Record<BreathingPattern, PatternSettings>>;
+  sound: boolean;
 }>;
 
 export interface StorageLike {
@@ -25,6 +26,7 @@ export function defaultPreferences(): MenuPreferences {
   return {
     pattern: "box",
     settings: defaultSettings(),
+    sound: false,
   };
 }
 
@@ -38,6 +40,7 @@ export function normalizePreferences(value: unknown): MenuPreferences {
   return {
     pattern: isBreathingPattern(value.pattern) ? value.pattern : defaults.pattern,
     settings: normalizeAllSettings(settingsValue, defaults.settings),
+    sound: typeof value.sound === "boolean" ? value.sound : defaults.sound,
   };
 }
 
@@ -72,6 +75,7 @@ export function savePreferences(
     const encoded = {
       pattern: normalized.pattern,
       settings: serializeAllSettings(normalized.settings),
+      sound: normalized.sound,
     };
     target.setItem(
       PREFERENCES_STORAGE_KEY,
