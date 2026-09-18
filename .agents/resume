@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Amp orb resume for the hioh repository.
+# Runs on every orb wake within a 10-second window: keep it fast and idempotent.
+# hioh has no databases, daemons, or per-user authentication, so there is
+# nothing to reconnect; this script is intentionally a near no-op and exists so
+# future wake-time repairs have an obvious home.
+set -euo pipefail
+
+# Nothing to do yet: the toolchain installed by .agents/setup persists in the
+# orb snapshot, and no backing services need restarting.
+exit 0
