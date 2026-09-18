@@ -12,6 +12,7 @@ import {
   type MenuField,
   type MenuState,
 } from "./menu";
+import { audioCueForTransition, playCue } from "./audio-cue";
 import { patternPreview } from "./patterns";
 import { loadPreferences, savePreferences } from "./preferences";
 import { phaseLabelStyleCode } from "./session-rendering";
@@ -68,6 +69,7 @@ const infiniteButton = sessionInfiniteButton;
 
 const testMode = new URLSearchParams(window.location.search).has("test");
 const timeScale = testMode ? 20 : 1;
+const cueLog: string[] = [];
 let menuState: MenuState = createMenuState(loadPreferences());
 
 const terminal = new Terminal({
@@ -102,6 +104,7 @@ if (testMode) {
     originalWrite(data);
   };
   (window as unknown as Record<string, unknown>).__hiohWriteLog = writeLog;
+  (window as unknown as Record<string, unknown>).__hiohCueLog = cueLog;
 }
 
 const fitAddon = new FitAddon();
@@ -402,9 +405,17 @@ function handleSessionKey(key: string, ctrlKey = false): void {
 }
 
 function renderSessionState(view: SessionView, renderedAt: number | null = null): void {
+  const previousPhaseLabel = lastSessionView?.phaseLabel ?? null;
   lastSessionView = view;
   if (renderedAt !== null) {
     lastSessionRenderAt = renderedAt;
+  }
+  if (view.status === "running" && menuState.sound) {
+    const cue = audioCueForTransition(previousPhaseLabel, view.phaseLabel);
+    if (cue) {
+      playCue(cue);
+      cueLog.push(cue);
+    }
   }
   renderSession(view);
   if (view.status === "completed" || view.status === "quit") {

@@ -27,6 +27,90 @@ test("menu shows a persisted Sound field defaulting to off", async ({ page }) =>
   await expect(rows).toContainText("Sound: on");
 });
 
+test("plays audio cues on phase transitions when sound is on", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await page.locator(".xterm").click();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as Record<string, unknown>).__hiohCueLog),
+    )
+    .toBeDefined();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        () => ((window as unknown as Record<string, string[]>).__hiohCueLog).length,
+      ),
+    )
+    .toBeGreaterThanOrEqual(5);
+
+  const cues = await page.evaluate(() => [
+    ...((window as unknown as Record<string, string[]>).__hiohCueLog),
+  ]);
+  expect(cues.slice(0, 5)).toEqual(["inhale", "hold", "exhale", "hold", "inhale"]);
+
+  const cuesBeforeQuit = cues.length;
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+  await page.waitForTimeout(400);
+  const cuesAfterQuit = await page.evaluate(
+    () => ((window as unknown as Record<string, string[]>).__hiohCueLog).length,
+  );
+  expect(cuesAfterQuit).toBe(cuesBeforeQuit);
+});
+
+test("plays no audio cues when sound is off", async ({ page }) => {
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await page.locator(".xterm").click();
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await page.waitForTimeout(1_000);
+  await expect(status).toHaveAttribute("data-screen", "session");
+
+  const cueLog = await page.evaluate(
+    () => (window as unknown as Record<string, string[]>).__hiohCueLog,
+  );
+  expect(cueLog).toEqual([]);
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+});
+
+test("keeps the session running when audio is unavailable", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).AudioContext = function () {
+      throw new Error("audio blocked");
+    };
+  });
+  await page.goto("./?test=1");
+  const status = page.locator("#app-status");
+  await page.locator(".xterm").click();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+
+  await expect(status).toHaveAttribute("data-screen", "session", { timeout: 10_000 });
+  await page.waitForTimeout(1_500);
+  await expect(status).toHaveAttribute("data-screen", "session");
+  await expect(status).toContainText("Breathing");
+
+  await page.keyboard.press("q");
+  await expect(status).toHaveAttribute("data-screen", "summary");
+  await expect(status).toContainText("Session ended");
+});
+
 test("starts the default Box Session and returns to the menu after completion", async ({
   page,
 }) => {
