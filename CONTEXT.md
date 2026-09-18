@@ -21,5 +21,5 @@ An active breathing exercise that follows one breathing pattern for a finite or 
 _Avoid_: Run, workout
 
 **Audio Cue**:
-A short, soft tone played when a Phase begins, so a Breathing Session can be followed by ear. Inhale, Exhale, and Hold each have one cue; both holds share the same cue.
+A soft, filtered-noise sound played when a Phase begins, so a Breathing Session can be followed by ear. The cue is a synthesized wave: the Inhale is a slow swell that rises, the Hold is one soft lap, and the Exhale is the impact — a low thump, a broadband splash with a slap-back echo, and a receding hiss. A one-shot End Chime (a soft C-major pad) plays once when a session completes naturally, never on quit.
 _Avoid_: Beep, alarm, notification sound

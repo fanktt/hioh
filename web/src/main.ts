@@ -12,7 +12,7 @@ import {
   type MenuField,
   type MenuState,
 } from "./menu";
-import { audioCueForTransition, playCue, prepareAudio } from "./audio-cue";
+import { audioCueForTransition, playCue, playEndChime, prepareAudio } from "./audio-cue";
 import { patternPreview } from "./patterns";
 import { loadPreferences, savePreferences } from "./preferences";
 import { phaseLabelStyleCode } from "./session-rendering";
@@ -409,6 +409,7 @@ function handleSessionKey(key: string, ctrlKey = false): void {
 
 function renderSessionState(view: SessionView, renderedAt: number | null = null): void {
   const previousPhaseLabel = lastSessionView?.phaseLabel ?? null;
+  const previousStatus = lastSessionView?.status ?? null;
   lastSessionView = view;
   if (renderedAt !== null) {
     lastSessionRenderAt = renderedAt;
@@ -420,6 +421,12 @@ function renderSessionState(view: SessionView, renderedAt: number | null = null)
       if (testMode) {
         cueLog.push(cue);
       }
+    }
+  }
+  if (view.status === "completed" && previousStatus !== "completed" && menuState.sound) {
+    playEndChime();
+    if (testMode) {
+      cueLog.push("end-chime");
     }
   }
   renderSession(view);
