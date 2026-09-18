@@ -49,7 +49,7 @@ jobs:
         uses: ./.github/actions/install-wasm-tools
         with:
           wasm-pack-version: 0.15.0
-          wasm-bindgen-version: 0.2.127
+          wasm-bindgen-version: 0.2.128
 
       - name: Install web dependencies
         working-directory: web
