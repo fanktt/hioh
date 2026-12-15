@@ -132,7 +132,7 @@ The local web build prerequisites are:
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack --version 0.15.0 --locked
-cargo install wasm-bindgen-cli --version 0.2.128 --locked
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
 pnpm --version # 11.5.0
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web exec playwright install chromium
