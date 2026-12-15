@@ -5,7 +5,7 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 WEB_DIR="$ROOT_DIR/web"
 WASM_TARGET="wasm32-unknown-unknown"
 WASM_PACK_VERSION="0.15.0"
-WASM_BINDGEN_VERSION="0.2.128"
+WASM_BINDGEN_VERSION="0.2.130"
 PNPM_VERSION="11.5.0"
 HIOH_BASE_PATH="${HIOH_BASE_PATH:-/hioh/}"
 
