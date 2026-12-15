@@ -92,7 +92,7 @@ jobs:
         uses: ./.github/actions/install-wasm-tools
         with:
           wasm-pack-version: 0.15.0
-          wasm-bindgen-version: 0.2.128
+          wasm-bindgen-version: 0.2.130
 
       - name: Install web dependencies
         if: steps.changes.outputs.run_full == 'true'
