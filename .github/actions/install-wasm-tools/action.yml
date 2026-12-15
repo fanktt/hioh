@@ -6,13 +6,20 @@ description: |
   expected archive is unavailable, the action fails so workflow logs never hide
   an unexpected tool version.
 
+  The wasm-bindgen-cli version is read from Cargo.lock (via
+  scripts/wasm-bindgen-version.sh) so it always matches the wasm-bindgen crate,
+  which `wasm-pack --mode no-install` requires. The repository must be checked
+  out before this action runs.
+
 inputs:
   wasm-pack-version:
     description: wasm-pack version to install
     required: true
+
+outputs:
   wasm-bindgen-version:
-    description: wasm-bindgen-cli version to install
-    required: true
+    description: wasm-bindgen-cli version that was installed (from Cargo.lock)
+    value: ${{ steps.wasm-bindgen.outputs.version }}
 
 runs:
   using: composite
@@ -38,10 +45,12 @@ runs:
         echo "Installed $(wasm-pack --version)"
 
     - name: Install wasm-bindgen-cli
+      id: wasm-bindgen
       shell: bash
       run: |
         set -euo pipefail
-        version="${{ inputs.wasm-bindgen-version }}"
+        version="$("$GITHUB_WORKSPACE/scripts/wasm-bindgen-version.sh")"
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
         target="x86_64-unknown-linux-musl"
         archive="wasm-bindgen-${version}-${target}.tar.gz"
         url="https://github.com/rustwasm/wasm-bindgen/releases/download/${version}/${archive}"

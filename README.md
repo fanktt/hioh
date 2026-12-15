@@ -132,21 +132,19 @@ The local web build prerequisites are:
 ```bash
 rustup target add wasm32-unknown-unknown
 cargo install wasm-pack --version 0.15.0 --locked
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
+cargo install wasm-bindgen-cli --version "$(./scripts/wasm-bindgen-version.sh)" --locked
 pnpm --version # 11.5.0
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web exec playwright install chromium
 ```
 
-The wasm-bindgen version must stay identical in every place that references it,
-because `pnpm wasm:build` runs `wasm-pack` with `--mode no-install` and fails if
-the installed CLI does not match the crate version in `Cargo.lock`. When bumping
-wasm-bindgen, update all four together:
-
-- `Cargo.lock` (via `cargo update -p wasm-bindgen`)
-- `.github/workflows/ci.yml` (`wasm-bindgen-version`)
-- `.github/workflows/pages.yml` (`wasm-bindgen-version`)
-- `scripts/verify.sh` (`WASM_BINDGEN_VERSION`)
+The installed wasm-bindgen CLI must match the wasm-bindgen crate version in
+`Cargo.lock`, because `pnpm wasm:build` runs `wasm-pack` with `--mode no-install`.
+`Cargo.lock` is the single source of truth: `scripts/wasm-bindgen-version.sh`
+prints the locked version, and CI (`.github/actions/install-wasm-tools`),
+`scripts/verify.sh`, and `.agents/setup` all read it from there. Bumping
+wasm-bindgen only needs `cargo update -p wasm-bindgen`; locally, reinstall the
+CLI with the command above afterwards.
 
 Run the same local checks the CI quality gate uses:
 
