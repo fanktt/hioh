@@ -50,15 +50,23 @@ test("plays audio cues on phase transitions when sound is on", async ({ page }) 
   const { cues, audio } = await readAudioState(page);
   expect(cues.slice(0, 5)).toEqual(["inhale", "hold", "exhale", "hold", "inhale"]);
   expect(audio.created).toBe(1);
-  // Every cue schedules at least one noise layer (the exhale has three).
+  // Every cue schedules at least one noise layer (the exhale has four).
   expect(audio.sources.length).toBeGreaterThan(cues.length);
   const first = audio.sources[0];
   expect(first.filterType).toBe("lowpass");
-  expect(first.fromHz).toBe(350);
-  expect(first.toHz).toBe(900);
-  expect(first.gain).toBe(0.3);
-  expect(first.gainRamps).toEqual([0.3, 0.0001]);
-  expect(first.echoDelays).toBe(1);
+  expect(first.fromHz).toBe(240);
+  // The closing pitch and the peak level drift a little on every play.
+  expect(first.toHz).toBeGreaterThan(720 / 1.1);
+  expect(first.toHz).toBeLessThan(720 * 1.1);
+  // One envelope per layer: it peaks at or just under the layer gain and
+  // ends in silence.
+  expect(first.gainRamps).toHaveLength(2);
+  expect(first.gainRamps[0]).toBeGreaterThan(0.2 * 0.85);
+  expect(first.gainRamps[0]).toBeLessThanOrEqual(0.2 + 1e-6);
+  expect(first.gainRamps[1]).toBe(0);
+  expect(first.startOffset).toBeGreaterThanOrEqual(0);
+  // All layers share one wash bus instead of building one per layer.
+  expect(audio.convolvers).toBe(1);
 
   await page.keyboard.press("q");
   await expect(status).toHaveAttribute("data-screen", "summary");
@@ -200,7 +208,7 @@ async function installRecordingAudioContext(
       resumeBehavior,
       sources: [] as Array<NodeRecord>,
       oscillators: [] as Array<NodeRecord>,
-      delays: 0,
+      convolvers: 0,
     };
     const audioState = (
       window as unknown as {
@@ -211,7 +219,7 @@ async function installRecordingAudioContext(
           resumeBehavior: string;
           sources: Array<NodeRecord>;
           oscillators: Array<NodeRecord>;
-          delays: number;
+          convolvers: number;
         };
       }
     ).__hiohAudio;
@@ -225,7 +233,7 @@ async function installRecordingAudioContext(
       q: number | null;
       gain: number | null;
       gainRamps: number[];
-      echoDelays: number;
+      startOffset: number | null;
       startedAt: number | null;
       stoppedAt: number | null;
     }
@@ -235,11 +243,14 @@ async function installRecordingAudioContext(
       currentTime: number;
       destination: object;
 
+      sampleRate: number;
+
       constructor() {
         audioState.created += 1;
         this.state = audioState.state;
         this.currentTime = 0;
         this.destination = {};
+        this.sampleRate = 8000;
       }
 
       resume(): Promise<void> {
@@ -271,7 +282,7 @@ async function installRecordingAudioContext(
           q: null,
           gain: null,
           gainRamps: [],
-          echoDelays: 0,
+          startOffset: null,
           startedAt: null,
           stoppedAt: null,
         };
@@ -281,8 +292,9 @@ async function installRecordingAudioContext(
           buffer: null,
           loop: false,
           connect: () => {},
-          start: (time: number) => {
+          start: (time: number, offset?: number) => {
             sourceRecord.startedAt = time;
+            sourceRecord.startOffset = offset ?? null;
           },
           stop: (time: number) => {
             sourceRecord.stoppedAt = time;
@@ -297,7 +309,7 @@ async function installRecordingAudioContext(
             setValueAtTime: (value: number) => {
               if (record) record.fromHz = value;
             },
-            linearRampToValueAtTime: (value: number) => {
+            exponentialRampToValueAtTime: (value: number) => {
               if (record) record.toHz = value;
             },
           },
@@ -316,11 +328,10 @@ async function installRecordingAudioContext(
         };
       }
 
-      createDelay() {
-        audioState.delays += 1;
-        if (current) current.echoDelays = (current.echoDelays as number) + 1;
+      createConvolver() {
+        audioState.convolvers += 1;
         return {
-          delayTime: { set value(_: number) {} },
+          buffer: null,
           connect: () => {},
         };
       }
@@ -334,7 +345,7 @@ async function installRecordingAudioContext(
           q: null,
           gain: null,
           gainRamps: [],
-          echoDelays: 0,
+          startOffset: null,
           startedAt: null,
           stoppedAt: null,
         };
@@ -376,6 +387,10 @@ async function installRecordingAudioContext(
             linearRampToValueAtTime: (value: number) => {
               if (record) record.gainRamps.push(value);
             },
+            setValueCurveAtTime: (values: Float32Array) => {
+              // Record the envelope as its peak and its final value.
+              if (record) record.gainRamps.push(Math.max(...values), values[values.length - 1]);
+            },
           },
           connect: () => {},
         };
@@ -390,6 +405,7 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
   audio: {
     created: number;
     resumeCalls: number;
+    convolvers: number;
     sources: Array<{
       filterType: string | null;
       fromHz: number | null;
@@ -397,7 +413,7 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
       q: number | null;
       gain: number | null;
       gainRamps: number[];
-      echoDelays: number;
+      startOffset: number | null;
     }>;
     oscillators: Array<{
       type: string | null;
@@ -414,6 +430,7 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
       __hiohAudio: {
         created: number;
         resumeCalls: number;
+        convolvers: number;
         sources: Array<{
           filterType: string | null;
           fromHz: number | null;
@@ -421,7 +438,7 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
           q: number | null;
           gain: number | null;
           gainRamps: number[];
-          echoDelays: number;
+          startOffset: number | null;
         }>;
         oscillators: Array<{
           type: string | null;
@@ -437,6 +454,7 @@ async function readAudioState(page: import("@playwright/test").Page): Promise<{
       audio: {
         created: state.__hiohAudio.created,
         resumeCalls: state.__hiohAudio.resumeCalls,
+        convolvers: state.__hiohAudio.convolvers,
         sources: [...state.__hiohAudio.sources],
         oscillators: [...state.__hiohAudio.oscillators],
       },

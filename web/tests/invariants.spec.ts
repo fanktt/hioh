@@ -138,8 +138,9 @@ test("F4 & regressions 70a4803/03ffdd8: audio cue transitions and envelope bound
     }
   }
   const cues: readonly AudioCue[] = ["inhale", "hold", "exhale"];
+  const phaseLengths = [undefined, 1, 2, 4, 5, 7, 8, 30, 3600, 2 ** 32 - 1];
   for (const cue of cues) {
-    for (const layer of soundForCue(cue)) {
+    for (const layer of phaseLengths.flatMap((seconds) => soundForCue(cue, seconds))) {
       expect(layer.type).toBe("noise");
       expect(layer.attackMs).toBeGreaterThan(0);
       expect(layer.releaseMs).toBeGreaterThan(0);
