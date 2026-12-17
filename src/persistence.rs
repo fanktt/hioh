@@ -10,7 +10,7 @@ pub fn load() -> Option<MenuSelection> {
     load_at(&path)
 }
 
-fn load_at(path: &Path) -> Option<MenuSelection> {
+pub fn load_at(path: &Path) -> Option<MenuSelection> {
     let content = fs::read_to_string(path).ok()?;
     let mode = parse_last_mode(&content)?;
     parse(&content, mode)
@@ -21,7 +21,7 @@ pub fn load_for_mode(mode: Mode) -> Option<MenuSelection> {
     load_for_mode_at(&path, mode)
 }
 
-fn load_for_mode_at(path: &Path, mode: Mode) -> Option<MenuSelection> {
+pub fn load_for_mode_at(path: &Path, mode: Mode) -> Option<MenuSelection> {
     let content = fs::read_to_string(path).ok()?;
     parse(&content, mode)
 }
@@ -36,7 +36,7 @@ pub fn save(selection: &MenuSelection) -> io::Result<()> {
     save_at(&path, selection)
 }
 
-fn save_at(path: &Path, selection: &MenuSelection) -> io::Result<()> {
+pub fn save_at(path: &Path, selection: &MenuSelection) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -79,8 +79,9 @@ fn mode_prefix(mode: Mode) -> &'static str {
     }
 }
 
-fn parse_last_mode(content: &str) -> Option<Mode> {
-    for line in content.lines() {
+/// Resolve `last_mode`, letting the last occurrence win like `parse` does.
+pub fn parse_last_mode(content: &str) -> Option<Mode> {
+    for line in content.lines().rev() {
         let Some((key, value)) = line.split_once('=') else {
             continue;
         };
@@ -96,7 +97,7 @@ fn parse_last_mode(content: &str) -> Option<Mode> {
     None
 }
 
-fn parse(content: &str, mode: Mode) -> Option<MenuSelection> {
+pub fn parse(content: &str, mode: Mode) -> Option<MenuSelection> {
     let prefix = mode_prefix(mode);
     let seconds_key = format!("{prefix}_seconds");
     let cycles_key = format!("{prefix}_cycles");
@@ -124,12 +125,20 @@ fn parse(content: &str, mode: Mode) -> Option<MenuSelection> {
     })
 }
 
+/// Replace the first line for `key` and drop any later duplicates.
+///
+/// Parsing lets the last occurrence win, so leaving a stale duplicate after
+/// the updated line would silently shadow the value just saved.
 fn update_or_append(lines: &mut Vec<String>, key: &str, new_line: &str) {
-    if let Some(idx) = lines
-        .iter()
-        .position(|l| l.split_once('=').map(|(k, _)| k.trim()) == Some(key))
-    {
+    let matches_key = |line: &str| line.split_once('=').map(|(k, _)| k.trim()) == Some(key);
+    if let Some(idx) = lines.iter().position(|l| matches_key(l)) {
         lines[idx] = new_line.to_string();
+        let mut position = 0;
+        lines.retain(|line| {
+            let keep = position <= idx || !matches_key(line);
+            position += 1;
+            keep
+        });
     } else {
         lines.push(new_line.to_string());
     }

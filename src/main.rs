@@ -208,7 +208,9 @@ fn run_session(
         }
 
         let elapsed_ms = start.elapsed().as_millis() as u64;
-        let next_tick = ((elapsed_ms / tick_ms) + 1) * tick_ms;
+        let next_tick = (elapsed_ms / tick_ms)
+            .saturating_add(1)
+            .saturating_mul(tick_ms);
         let until_next_tick = Duration::from_millis(next_tick.saturating_sub(elapsed_ms));
         let sleep_duration = until_next_tick.min(Duration::from_millis(snapshot.remaining_ms()));
         pending_action = sleep_or_session_action(sleep_duration, Some(&start))?;

@@ -73,7 +73,7 @@ impl WebSession {
     }
 
     pub fn phase_seconds(&self) -> u32 {
-        self.inner.snapshot().phase_seconds() as u32
+        u32::try_from(self.inner.snapshot().phase_seconds()).unwrap_or(u32::MAX)
     }
 
     pub fn phase_elapsed_ms(&self) -> f64 {
