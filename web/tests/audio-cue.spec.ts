@@ -31,20 +31,25 @@ test("cue sounds are filtered-noise wave layers, not pitched tones", () => {
       expect(layer.type).toBe("noise");
       if (layer.type === "noise") {
         expect(layer.gain).toBeLessThanOrEqual(0.4);
-        expect(layer.durationMs).toBeLessThanOrEqual(2000);
+        expect(layer.durationMs).toBeLessThanOrEqual(4000);
+        expect(layer.space).toBeGreaterThanOrEqual(0);
+        expect(layer.space).toBeLessThanOrEqual(1);
         expect(layer.attackMs).toBeGreaterThan(0);
         expect(layer.releaseMs).toBeGreaterThan(0);
       }
     }
   }
 
-  // Inhale: a single swell that rises as the wave builds.
-  expect(inhale).toHaveLength(1);
+  // Inhale: a slow swell that rises as the wave gathers, under a faint hiss.
+  expect(inhale).toHaveLength(2);
   const inhaleLayer = inhale[0];
   expect(inhaleLayer).toMatchObject({ filterType: "lowpass" });
-  if (inhaleLayer.type === "noise") {
-    expect(inhaleLayer.toHz).toBeGreaterThan(inhaleLayer.fromHz);
-    expect(inhaleLayer.echo).not.toBeNull();
+  for (const layer of inhale) {
+    if (layer.type === "noise") {
+      expect(layer.toHz).toBeGreaterThan(layer.fromHz);
+      expect(layer.attackMs).toBeGreaterThanOrEqual(1000);
+      expect(layer.space).toBeGreaterThan(0);
+    }
   }
 
   // Hold: one soft lap, quieter than the inhale.
@@ -55,17 +60,20 @@ test("cue sounds are filtered-noise wave layers, not pitched tones", () => {
     expect(holdLayer.gain).toBeLessThan((inhale[0] as { gain: number }).gain);
   }
 
-  // Exhale: the impact — thump, splash with echo, receding hiss.
+  // Exhale: the wave spilling over and running out — every layer falls in
+  // pitch, none strikes, and the foam outlasts the body.
   expect(exhale.length).toBeGreaterThanOrEqual(3);
-  const firstExhaleLayer = exhale[0];
-  if (firstExhaleLayer.type === "noise") {
-    expect(firstExhaleLayer.attackMs).toBeLessThanOrEqual(60);
+  for (const layer of exhale) {
+    if (layer.type === "noise") {
+      expect(layer.toHz).toBeLessThan(layer.fromHz);
+      expect(layer.attackMs).toBeGreaterThanOrEqual(300);
+      expect(layer.releaseMs).toBeGreaterThan(layer.attackMs);
+    }
   }
-  const splash = exhale[1];
-  if (splash.type === "noise") {
-    expect(splash.echo).not.toBeNull();
-    expect(splash.toHz).toBeLessThan(splash.fromHz);
-  }
+  const body = exhale[0];
+  const foam = exhale[exhale.length - 1];
+  expect(foam.offsetMs + foam.durationMs).toBeGreaterThan(body.offsetMs + body.durationMs);
+  expect(foam.gain).toBeLessThan(body.gain);
   expect(soundForCue("hold")).toEqual(hold);
 });
 
