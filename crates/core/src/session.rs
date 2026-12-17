@@ -28,7 +28,8 @@ pub struct BreathingSession {
     status: SessionStatus,
     cycle: u32,
     phase_index: usize,
-    phase_elapsed_ms: u64,
+    // Kept in u128 so phases longer than u64::MAX milliseconds stay exact.
+    phase_elapsed_ms: u128,
     active_elapsed_ms: u64,
     last_host_time_ms: u64,
 }
@@ -90,9 +91,9 @@ impl BreathingSession {
             .cycle()
             .phase(self.phase_index)
             .expect("session phase index must remain valid");
-        let phase_duration_ms = phase.seconds().saturating_mul(1_000);
+        let phase_duration_ms = phase_duration_ms(phase.seconds());
         let phase_elapsed_ms = self.phase_elapsed_ms.min(phase_duration_ms);
-        let remaining_ms = phase_duration_ms.saturating_sub(phase_elapsed_ms);
+        let remaining_ms = phase_duration_ms - phase_elapsed_ms;
         let progress = if phase_duration_ms == 0 {
             1.0
         } else {
@@ -107,8 +108,8 @@ impl BreathingSession {
             phase_index: self.phase_index,
             phase_kind: phase.kind(),
             phase_seconds: phase.seconds(),
-            phase_elapsed_ms,
-            remaining_ms,
+            phase_elapsed_ms: saturate_to_u64(phase_elapsed_ms),
+            remaining_ms: saturate_to_u64(remaining_ms),
             progress,
             active_elapsed_ms: self.active_elapsed_ms,
         }
@@ -144,15 +145,19 @@ impl BreathingSession {
     }
 
     fn advance_running(&mut self, elapsed_ms: u64, defer_boundary: bool) -> bool {
-        let mut remaining_ms = elapsed_ms;
+        let mut remaining_ms = u128::from(elapsed_ms);
 
         while remaining_ms > 0 && self.status == SessionStatus::Running {
+            if self.phase_index == 0 && self.phase_elapsed_ms == 0 {
+                remaining_ms -= self.skip_whole_cycles(remaining_ms, defer_boundary);
+            }
+
             let phase_duration_ms = self.current_phase_duration_ms();
             let phase_remaining_ms = phase_duration_ms - self.phase_elapsed_ms;
             let consumed_ms = remaining_ms.min(phase_remaining_ms);
 
             self.phase_elapsed_ms += consumed_ms;
-            self.active_elapsed_ms = self.active_elapsed_ms.saturating_add(consumed_ms);
+            self.add_active_elapsed(consumed_ms);
             remaining_ms -= consumed_ms;
 
             if self.phase_elapsed_ms < phase_duration_ms {
@@ -169,13 +174,53 @@ impl BreathingSession {
         false
     }
 
-    fn current_phase_duration_ms(&self) -> u64 {
-        self.pattern
-            .cycle()
-            .phase(self.phase_index)
-            .expect("session phase index must remain valid")
-            .seconds()
-            .saturating_mul(1_000)
+    /// Jump over whole cycles at once when the session sits at a cycle start.
+    ///
+    /// Stepping phase by phase would take time proportional to the elapsed
+    /// duration, so a huge timestamp jump could effectively hang. Skipping a
+    /// whole cycle is equivalent to stepping through it: it ends back at
+    /// phase zero with the cycle counter incremented. Returns the skipped
+    /// milliseconds.
+    fn skip_whole_cycles(&mut self, remaining_ms: u128, defer_boundary: bool) -> u128 {
+        let cycle_duration_ms = self.pattern.phases().iter().fold(0u128, |total, phase| {
+            total.saturating_add(phase_duration_ms(phase.seconds()))
+        });
+        let mut whole_cycles = remaining_ms / cycle_duration_ms;
+
+        // Leave an exact final boundary to the phase loop so a deferred
+        // action is applied before that boundary is crossed.
+        if defer_boundary && whole_cycles > 0 && remaining_ms.is_multiple_of(cycle_duration_ms) {
+            whole_cycles -= 1;
+        }
+
+        // A finite session must still step through its last cycle so it can
+        // complete instead of starting another cycle.
+        if !self.infinite {
+            whole_cycles = whole_cycles.min(u128::from(self.cycles.saturating_sub(self.cycle)));
+        }
+
+        let skipped_ms = whole_cycles * cycle_duration_ms;
+        self.cycle = self
+            .cycle
+            .saturating_add(u32::try_from(whole_cycles).unwrap_or(u32::MAX));
+        self.add_active_elapsed(skipped_ms);
+        skipped_ms
+    }
+
+    fn add_active_elapsed(&mut self, elapsed_ms: u128) {
+        self.active_elapsed_ms = self
+            .active_elapsed_ms
+            .saturating_add(saturate_to_u64(elapsed_ms));
+    }
+
+    fn current_phase_duration_ms(&self) -> u128 {
+        phase_duration_ms(
+            self.pattern
+                .cycle()
+                .phase(self.phase_index)
+                .expect("session phase index must remain valid")
+                .seconds(),
+        )
     }
 
     fn advance_phase(&mut self) {
@@ -206,6 +251,14 @@ impl BreathingSession {
             }
         }
     }
+}
+
+fn phase_duration_ms(seconds: u64) -> u128 {
+    u128::from(seconds) * 1_000
+}
+
+fn saturate_to_u64(value: u128) -> u64 {
+    u64::try_from(value).unwrap_or(u64::MAX)
 }
 
 impl SessionSnapshot {

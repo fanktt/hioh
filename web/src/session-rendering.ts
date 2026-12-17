@@ -1,7 +1,8 @@
 export const PHASE_FLASH_MS = 600;
 
 export function phaseLabelStyleCode(phaseElapsedMs: number): string {
-  if (phaseElapsedMs >= PHASE_FLASH_MS) {
+  // Negative or non-finite elapsed time must not trigger the flash.
+  if (!(phaseElapsedMs > 0 && phaseElapsedMs < PHASE_FLASH_MS)) {
     return "90";
   }
 

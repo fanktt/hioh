@@ -7,7 +7,7 @@ WASM_TARGET="wasm32-unknown-unknown"
 WASM_PACK_VERSION="0.15.0"
 # Must match the wasm-bindgen crate locked in Cargo.lock (wasm-pack --mode no-install).
 WASM_BINDGEN_VERSION="$("$ROOT_DIR/scripts/wasm-bindgen-version.sh")"
-PNPM_VERSION="11.5.0"
+PNPM_VERSION="12.4.2"
 HIOH_BASE_PATH="${HIOH_BASE_PATH:-/hioh/}"
 
 fail() {

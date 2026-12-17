@@ -198,12 +198,23 @@ fn hold_empty_rest(progress: f64, total_width: usize) -> String {
         .collect()
 }
 
+// Hosts may pass progress outside [0, 1] or NaN; squaring a negative value
+// would render an inverted bar and NaN would blank a hold, so clamp first.
+fn sanitize_progress(progress: f64) -> f64 {
+    if progress.is_nan() {
+        0.0
+    } else {
+        progress.clamp(0.0, 1.0)
+    }
+}
+
 pub fn phase_progress_bar(
     kind: PhaseKind,
     progress: f64,
     total_width: usize,
     direction: Direction,
 ) -> String {
+    let progress = sanitize_progress(progress);
     let bar = match kind {
         PhaseKind::Inhale => organic_inhale(progress, total_width),
         PhaseKind::Exhale => organic_exhale(progress, total_width),
@@ -223,6 +234,7 @@ pub fn phase_plain_progress_bar(
     total_width: usize,
     direction: Direction,
 ) -> String {
+    let progress = sanitize_progress(progress);
     let fill = match kind {
         PhaseKind::Inhale => progress,
         PhaseKind::Exhale => 1.0 - progress,

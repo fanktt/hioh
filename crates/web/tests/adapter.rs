@@ -54,3 +54,10 @@ fn wasm_adapter_exposes_infinite_toggle_state() {
     session.advance_to(0.0, "infinite");
     assert!(!session.infinite());
 }
+
+#[test]
+fn counterexample_ce3_large_seconds_never_truncates_to_zero() {
+    let session = WebSession::new("box", 1, "4294967296").expect("valid large Box session");
+    assert_eq!(session.phase_seconds(), u32::MAX);
+    assert!(session.phase_seconds() >= 1);
+}
