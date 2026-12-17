@@ -417,7 +417,7 @@ function renderSessionState(view: SessionView, renderedAt: number | null = null)
   if (view.status === "running" && menuState.sound) {
     const cue = audioCueForTransition(previousPhaseLabel, view.phaseLabel);
     if (cue) {
-      playCue(cue);
+      playCue(cue, view.phaseSeconds);
       if (testMode) {
         cueLog.push(cue);
       }

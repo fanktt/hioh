@@ -55,11 +55,15 @@ test("plays audio cues on phase transitions when sound is on", async ({ page }) 
   const first = audio.sources[0];
   expect(first.filterType).toBe("lowpass");
   expect(first.fromHz).toBe(240);
-  expect(first.toHz).toBe(720);
-  // The envelope fades in to the layer gain and back out to silence.
+  // The closing pitch and the peak level drift a little on every play.
+  expect(first.toHz).toBeGreaterThan(720 / 1.1);
+  expect(first.toHz).toBeLessThan(720 * 1.1);
+  // One envelope per layer: it peaks at or just under the layer gain and
+  // ends in silence.
   expect(first.gainRamps).toHaveLength(2);
-  expect(first.gainRamps[0]).toBeCloseTo(0.2, 5);
-  expect(first.gainRamps[1]).toBeCloseTo(0, 5);
+  expect(first.gainRamps[0]).toBeGreaterThan(0.2 * 0.85);
+  expect(first.gainRamps[0]).toBeLessThanOrEqual(0.2 + 1e-6);
+  expect(first.gainRamps[1]).toBe(0);
   expect(first.startOffset).toBeGreaterThanOrEqual(0);
   // All layers share one wash bus instead of building one per layer.
   expect(audio.convolvers).toBe(1);
@@ -384,7 +388,8 @@ async function installRecordingAudioContext(
               if (record) record.gainRamps.push(value);
             },
             setValueCurveAtTime: (values: Float32Array) => {
-              if (record) record.gainRamps.push(values[values.length - 1]);
+              // Record the envelope as its peak and its final value.
+              if (record) record.gainRamps.push(Math.max(...values), values[values.length - 1]);
             },
           },
           connect: () => {},

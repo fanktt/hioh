@@ -25,6 +25,8 @@ export type NoiseLayer = Readonly<{
   offsetMs: number;
   // Share of the layer sent to the diffuse stereo wash, 0 (dry) to 1.
   space: number;
+  // How much the layer's tail varies from one play to the next, 0 to 1.
+  drift: number;
 }>;
 
 export type CueLayer = ToneLayer | NoiseLayer;
@@ -35,18 +37,20 @@ function tone(partial: Omit<ToneLayer, "type" | "offsetMs"> & { offsetMs?: numbe
   return { type: "tone", offsetMs: 0, ...partial };
 }
 
-function noise(partial: Omit<NoiseLayer, "type" | "offsetMs" | "space"> & {
+function noise(partial: Omit<NoiseLayer, "type" | "offsetMs" | "space" | "drift"> & {
   offsetMs?: number;
   space?: number;
+  drift?: number;
 }): NoiseLayer {
-  return { type: "noise", offsetMs: 0, space: 0, ...partial };
+  return { type: "noise", offsetMs: 0, space: 0, drift: 0, ...partial };
 }
 
 // Sandy-shore wave design. Every layer is pink noise with S-curve fades, so
 // nothing strikes: the inhale is the swell gathering while the backwash hisses
 // off the sand, the hold is one small lap, and the exhale is the wave spilling
 // over — a low body, a soft crest, then foam fizzing as the water runs out.
-// Layers outlast short phases on purpose; overlapping tails read as surf.
+// The table is the reference shape; soundForCue stretches the inhale and
+// exhale to the phase they accompany.
 const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
   inhale: [
     noise({
@@ -59,6 +63,7 @@ const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
       gain: 0.2,
       q: 0.5,
       space: 0.3,
+      drift: 0.3,
     }),
     noise({
       filterType: "bandpass",
@@ -70,6 +75,7 @@ const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
       gain: 0.06,
       q: 0.5,
       space: 0.4,
+      drift: 0.5,
     }),
   ],
   hold: [
@@ -83,6 +89,7 @@ const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
       gain: 0.14,
       q: 0.7,
       space: 0.35,
+      drift: 0.3,
     }),
   ],
   exhale: [
@@ -96,6 +103,7 @@ const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
       gain: 0.24,
       q: 0.5,
       space: 0.15,
+      drift: 0.3,
     }),
     noise({
       filterType: "bandpass",
@@ -107,6 +115,7 @@ const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
       gain: 0.13,
       q: 0.5,
       space: 0.45,
+      drift: 0.6,
     }),
     noise({
       filterType: "lowpass",
@@ -119,6 +128,7 @@ const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
       q: 0.5,
       offsetMs: 350,
       space: 0.3,
+      drift: 0.9,
     }),
     noise({
       filterType: "bandpass",
@@ -131,6 +141,7 @@ const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
       q: 0.4,
       offsetMs: 600,
       space: 0.5,
+      drift: 1,
     }),
   ],
 };
@@ -168,8 +179,45 @@ export function audioCueForTransition(
   return null;
 }
 
-export function soundForCue(cue: AudioCue): CueSound {
-  return CUE_SOUNDS[cue];
+// Share of the phase a stretched cue spans. The inhale stops a little short
+// so the swell settles before the next cue; the exhale runs out to the end.
+// The hold is a single lap and keeps its own length.
+const CUE_PHASE_FILL: Readonly<Record<AudioCue, number | null>> = {
+  inhale: 0.9,
+  hold: null,
+  exhale: 1,
+};
+
+// A wave squeezed under a couple of seconds turns into a click and one
+// dragged out past a quarter minute stops reading as a wave, so the span is
+// held between these whatever the phase length.
+export const MIN_CUE_SPAN_MS = 1_800;
+export const MAX_CUE_SPAN_MS = 16_000;
+
+export function cueSpanMs(sound: CueSound): number {
+  return Math.max(...sound.map((layer) => layer.offsetMs + layer.durationMs));
+}
+
+// With a phase length, the inhale and exhale are scaled in time to span that
+// phase; without one, the reference shape is returned.
+export function soundForCue(cue: AudioCue, phaseSeconds?: number): CueSound {
+  const sound = CUE_SOUNDS[cue];
+  const fill = CUE_PHASE_FILL[cue];
+  if (fill === null || phaseSeconds === undefined || !(phaseSeconds > 0)) {
+    return sound;
+  }
+  const span = Math.min(
+    MAX_CUE_SPAN_MS,
+    Math.max(MIN_CUE_SPAN_MS, Math.min(phaseSeconds, 1e6) * 1_000 * fill),
+  );
+  const scale = span / cueSpanMs(sound);
+  return sound.map((layer) => ({
+    ...layer,
+    durationMs: layer.durationMs * scale,
+    attackMs: layer.attackMs * scale,
+    releaseMs: layer.releaseMs * scale,
+    offsetMs: layer.offsetMs * scale,
+  }));
 }
 
 let audioContext: AudioContext | null = null;
@@ -218,7 +266,22 @@ const WASH_SECONDS = 1.6;
 const WASH_DECAY_SECONDS = 0.24;
 const WASH_CUTOFF_HZ = 2200;
 const WASH_LEVEL = 0.8;
-const ENVELOPE_POINTS = 64;
+const ENVELOPE_STEP_SECONDS = 0.02;
+const ENVELOPE_MAX_POINTS = 1_024;
+// At full drift: how far a ripple can pull the tail down, how far the gain
+// can drop, and how many octaves the closing pitch can wander either way.
+const DRIFT_RIPPLE_DEPTH = 0.45;
+const DRIFT_GAIN_DROP = 0.2;
+const DRIFT_PITCH_OCTAVES = 0.3;
+// Ripple partials as [lowest Hz, highest Hz, weight]. The rates are real-time,
+// not scaled with the cue, so a longer wave simply carries more ripples.
+const RIPPLE_PARTIALS = [
+  [0.3, 0.7, 0.5],
+  [0.8, 1.5, 0.3],
+  [1.7, 2.6, 0.2],
+] as const;
+
+type Random = () => number;
 
 // Per-context shared nodes: the looping noise bed every layer reads from and
 // the wash bus they send to.
@@ -300,23 +363,59 @@ function createWashImpulse(context: BaseAudioContext): AudioBuffer {
   return buffer;
 }
 
-// Raised-cosine fade: zero slope at both ends, so a layer has no audible
-// onset or cutoff the way a straight ramp does.
-function fadeCurve(from: number, to: number): Float32Array<ArrayBuffer> {
-  const curve = new Float32Array(ENVELOPE_POINTS);
-  for (let i = 0; i < ENVELOPE_POINTS; i++) {
-    const t = i / (ENVELOPE_POINTS - 1);
-    curve[i] = from + (to - from) * (0.5 - 0.5 * Math.cos(Math.PI * t));
+function smoothStep(t: number): number {
+  const x = Math.min(1, Math.max(0, t));
+  return 0.5 - 0.5 * Math.cos(Math.PI * x);
+}
+
+// Gain envelope for one play of a layer. The fades are raised cosines (zero
+// slope at both ends), so a layer has no audible onset or cutoff the way a
+// straight ramp does. After the attack, slow random ripples pull the level
+// down by a growing amount, so the swell arrives the same way every time but
+// no two waves run out alike. Ripples only ever attenuate: the envelope never
+// exceeds `peak`.
+function envelopeCurve(
+  layer: NoiseLayer,
+  peak: number,
+  random: Random,
+): Float32Array<ArrayBuffer> {
+  const duration = layer.durationMs / 1_000;
+  const attack = layer.attackMs / 1_000;
+  const release = layer.releaseMs / 1_000;
+  const points = Math.min(
+    ENVELOPE_MAX_POINTS,
+    Math.max(64, Math.ceil(duration / ENVELOPE_STEP_SECONDS) + 1),
+  );
+  const partials = RIPPLE_PARTIALS.map(([low, high, weight]) => ({
+    hz: low + (high - low) * random(),
+    phase: 2 * Math.PI * random(),
+    weight,
+  }));
+  const depth = DRIFT_RIPPLE_DEPTH * layer.drift;
+  const curve = new Float32Array(points);
+  for (let i = 1; i < points - 1; i++) {
+    const t = (i / (points - 1)) * duration;
+    const fadeIn = smoothStep(t / attack);
+    const fadeOut = smoothStep((duration - t) / release);
+    let ripple = 0.5;
+    for (const partial of partials) {
+      ripple += 0.5 * partial.weight * Math.sin(2 * Math.PI * partial.hz * t + partial.phase);
+    }
+    const tail = duration > attack ? smoothStep((t - attack) / (duration - attack)) : 0;
+    curve[i] = peak * fadeIn * fadeOut * (1 - depth * tail * ripple);
   }
   return curve;
 }
 
-function playNoiseLayer(layer: NoiseLayer, when: number, context: BaseAudioContext): void {
+function playNoiseLayer(
+  layer: NoiseLayer,
+  when: number,
+  context: BaseAudioContext,
+  random: Random,
+): void {
   const rig = rigFor(context);
   const durationSeconds = layer.durationMs / 1_000;
   const end = when + durationSeconds;
-  const attackEnd = when + layer.attackMs / 1_000;
-  const releaseStart = Math.max(attackEnd, end - layer.releaseMs / 1_000);
   const source = context.createBufferSource();
   source.buffer = rig.noise;
   source.loop = true;
@@ -326,14 +425,14 @@ function playNoiseLayer(layer: NoiseLayer, when: number, context: BaseAudioConte
   filter.frequency.setValueAtTime(layer.fromHz, when);
   if (layer.toHz !== layer.fromHz) {
     // Exponential sweeps move evenly in pitch, the way a wave's tone drifts.
-    filter.frequency.exponentialRampToValueAtTime(layer.toHz, end);
+    // Where the sweep lands wanders a little from wave to wave.
+    const wander = 2 ** ((random() * 2 - 1) * DRIFT_PITCH_OCTAVES * layer.drift);
+    filter.frequency.exponentialRampToValueAtTime(layer.toHz * wander, end);
   }
+  const peak = layer.gain * (1 - DRIFT_GAIN_DROP * layer.drift * random());
   const gain = context.createGain();
   gain.gain.value = 0;
-  gain.gain.setValueCurveAtTime(fadeCurve(0, layer.gain), when, attackEnd - when);
-  if (end > releaseStart) {
-    gain.gain.setValueCurveAtTime(fadeCurve(layer.gain, 0), releaseStart, end - releaseStart);
-  }
+  gain.gain.setValueCurveAtTime(envelopeCurve(layer, peak, random), when, durationSeconds);
   source.connect(filter);
   filter.connect(gain);
   gain.connect(context.destination);
@@ -345,7 +444,7 @@ function playNoiseLayer(layer: NoiseLayer, when: number, context: BaseAudioConte
   }
   // Each layer reads the bed from its own spot so stacked layers stay
   // decorrelated instead of summing into one louder copy.
-  source.start(when, Math.random() * NOISE_SECONDS);
+  source.start(when, random() * NOISE_SECONDS);
   source.stop(end + 0.05);
 }
 
@@ -371,12 +470,18 @@ function playToneLayer(layer: ToneLayer, when: number, context: BaseAudioContext
   oscillator.stop(when + durationSeconds + 0.05);
 }
 
-// Schedules every layer of a sound on any context, live or offline.
-export function scheduleSound(sound: CueSound, context: BaseAudioContext, at: number): void {
+// Schedules every layer of a sound on any context, live or offline. `random`
+// supplies the play-to-play variation of drifting layers.
+export function scheduleSound(
+  sound: CueSound,
+  context: BaseAudioContext,
+  at: number,
+  random: Random = Math.random,
+): void {
   for (const layer of sound) {
     const when = at + layer.offsetMs / 1_000;
     if (layer.type === "noise") {
-      playNoiseLayer(layer, when, context);
+      playNoiseLayer(layer, when, context, random);
     } else {
       playToneLayer(layer, when, context);
     }
@@ -398,8 +503,8 @@ function playSound(sound: CueSound): void {
   }
 }
 
-export function playCue(cue: AudioCue): void {
-  playSound(soundForCue(cue));
+export function playCue(cue: AudioCue, phaseSeconds?: number): void {
+  playSound(soundForCue(cue, phaseSeconds));
 }
 
 export function playEndChime(): void {

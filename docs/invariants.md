@@ -166,5 +166,5 @@ Let a session state be $\sigma = (\text{pat}, C, \text{inf}, \text{st}, c, i, e_
 ### F4. Audio Cue Transition & Envelope Safety (Regression `70a4803` / `03ffdd8`)
 - **Invariant**:
   - `audioCueForTransition(prev, curr)` returns non-null iff `prev !== curr && curr ∈ {"Inhale", "Hold", "Exhale"}`.
-  - Every layer in every cue and `END_CHIME` satisfies `attackMs > 0`, `releaseMs > 0`, `attackMs + releaseMs <= durationMs`, `0 < gain <= 0.4`.
+  - Every layer in every cue (at any phase length) and `END_CHIME` satisfies `attackMs > 0`, `releaseMs > 0`, `attackMs + releaseMs <= durationMs`, `0 < gain <= 0.4`.
   - Zero Web Audio nodes are scheduled whenever `AudioContext.state !== "running"`. ∎
