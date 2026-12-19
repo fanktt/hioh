@@ -39,7 +39,30 @@ pub struct Args {
     #[arg(long)]
     pub bell: bool,
 
+    /// Play a soft wave sound as each breathing phase starts, and a chime when
+    /// the session completes. Remembered from the menu when not given.
+    #[arg(long, overrides_with = "no_sound")]
+    pub sound: bool,
+
+    /// Turn sound off for this session, even if the menu has it on
+    #[arg(long, overrides_with = "sound")]
+    pub no_sound: bool,
+
     /// Keep cycling until quit. Press i during a session to toggle.
     #[arg(long)]
     pub infinite: bool,
+}
+
+impl Args {
+    /// Sound asked for on the command line, if any: `Some(true)` for
+    /// `--sound`, `Some(false)` for `--no-sound`.
+    pub fn sound_override(&self) -> Option<bool> {
+        if self.sound {
+            Some(true)
+        } else if self.no_sound {
+            Some(false)
+        } else {
+            None
+        }
+    }
 }

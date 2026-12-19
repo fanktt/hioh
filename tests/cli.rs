@@ -64,3 +64,40 @@ fn cli_rejects_zero_seconds() {
     let result = Args::try_parse_from(["hioh", "equal", "--seconds", "0"]);
     assert!(result.is_err());
 }
+
+#[test]
+fn cli_sound_defaults_to_the_remembered_preference() {
+    let args = Args::parse_from(["hioh", "box"]);
+
+    assert!(!args.sound);
+    assert!(!args.no_sound);
+    assert_eq!(args.sound_override(), None);
+}
+
+#[test]
+fn cli_sound_and_no_sound_override_each_other_last_one_wins() {
+    assert_eq!(
+        Args::parse_from(["hioh", "box", "--sound"]).sound_override(),
+        Some(true)
+    );
+    assert_eq!(
+        Args::parse_from(["hioh", "box", "--no-sound"]).sound_override(),
+        Some(false)
+    );
+    assert_eq!(
+        Args::parse_from(["hioh", "box", "--sound", "--no-sound"]).sound_override(),
+        Some(false)
+    );
+    assert_eq!(
+        Args::parse_from(["hioh", "box", "--no-sound", "--sound"]).sound_override(),
+        Some(true)
+    );
+}
+
+#[test]
+fn cli_sound_and_bell_can_both_be_on() {
+    let args = Args::parse_from(["hioh", "box", "--sound", "--bell"]);
+
+    assert!(args.bell);
+    assert_eq!(args.sound_override(), Some(true));
+}

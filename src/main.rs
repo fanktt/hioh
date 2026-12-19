@@ -10,12 +10,15 @@ use crossterm::{
     style::{Color, ResetColor, SetForegroundColor},
     terminal::{self, Clear, ClearType},
 };
+use hioh::audio::{CuePlayer, MAX_DRAIN};
 use hioh::cli::{Args, DEFAULT_CYCLES, Mode};
 use hioh::core::patterns::Pattern;
 use hioh::core::rendering::{
     Direction, phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
 };
-use hioh::core::{BreathingSession, SessionAction, SessionSnapshot, SessionStatus};
+use hioh::core::{
+    BreathingSession, SessionAction, SessionSnapshot, SessionStatus, audio_cue_for_transition,
+};
 use hioh::menu::{MenuSelection, select_session};
 use hioh::persistence;
 use hioh::session::{
@@ -27,24 +30,32 @@ use hioh::session::{
 fn main() -> io::Result<()> {
     let args = Args::parse();
     let colors_enabled = !args.no_color && std::env::var_os("NO_COLOR").is_none() && !args.plain;
-    let selection = match args.mode {
-        Some(mode) => MenuSelection {
-            mode,
-            cycles: args.cycles,
-            seconds: args.seconds,
-        },
+    let remembered_sound = persistence::load_sound().unwrap_or(false);
+    let (selection, sound) = match args.mode {
+        Some(mode) => (
+            MenuSelection {
+                mode,
+                cycles: args.cycles,
+                seconds: args.seconds,
+            },
+            args.sound_override().unwrap_or(remembered_sound),
+        ),
         None => {
             let defaults = persistence::load().unwrap_or(MenuSelection {
                 mode: Mode::Box,
                 cycles: DEFAULT_CYCLES,
                 seconds: 4,
             });
-            match select_session(&defaults, colors_enabled) {
-                Ok(s) => {
+            let sound = args.sound_override().unwrap_or(remembered_sound);
+            match select_session(&defaults, sound, colors_enabled) {
+                Ok((s, sound)) => {
                     if let Err(err) = persistence::save(&s) {
                         eprintln!("warning: failed to save defaults: {err}");
                     }
-                    s
+                    if let Err(err) = persistence::save_sound(sound) {
+                        eprintln!("warning: failed to save sound preference: {err}");
+                    }
+                    (s, sound)
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => return Ok(()),
                 Err(e) => return Err(e),
@@ -58,6 +69,13 @@ fn main() -> io::Result<()> {
     };
 
     let direction = random_direction();
+    // Open the device before the screen is taken over, so the countdown
+    // redraw covers anything the audio stack might print while it starts.
+    let mut player = if sound {
+        CuePlayer::open()
+    } else {
+        CuePlayer::disabled()
+    };
     let _raw_mode = RawMode::enable()?;
     let render_options = RenderOptions {
         plain: args.plain,
@@ -66,15 +84,24 @@ fn main() -> io::Result<()> {
         infinite: args.infinite,
     };
     if wait_before_start(START_DELAY_SECONDS, &pattern, render_options)? {
+        player.stop();
         return Ok(());
     }
-    run_session(
+    let outcome = run_session(
         &pattern,
         selection.cycles,
         args.tick_ms,
         direction,
         render_options,
-    )
+        &mut player,
+    );
+    match outcome {
+        // The End Chime plays out before the program exits; a quit or an
+        // error fades everything out at once.
+        Ok(SessionStatus::Completed) => player.drain(MAX_DRAIN),
+        _ => player.stop(),
+    }
+    outcome.map(|_| ())
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -167,7 +194,8 @@ fn run_session(
     tick_ms: u64,
     direction: Direction,
     options: RenderOptions,
-) -> io::Result<()> {
+    player: &mut CuePlayer,
+) -> io::Result<SessionStatus> {
     let tick_ms = if options.plain {
         tick_ms.max(1_000)
     } else {
@@ -179,6 +207,7 @@ fn run_session(
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, format!("{error:?}")))?;
     let mut pending_action: Option<SessionActionEvent> = None;
     let mut last_phase: Option<(u32, usize)> = None;
+    let mut last_cue_label: Option<&'static str> = None;
 
     loop {
         let (now_ms, action) = if let Some(pending) = pending_action.take() {
@@ -196,14 +225,22 @@ fn run_session(
                     write!(stdout, "\x07")?;
                 }
                 last_phase = Some(phase_key);
+                let label = phase_label(snapshot.phase_kind());
+                if let Some(cue) = audio_cue_for_transition(last_cue_label, label) {
+                    player.play_cue(cue, snapshot.phase_seconds());
+                }
+                last_cue_label = Some(label);
                 draw_running_session(&mut stdout, pattern, snapshot, direction, options)?;
             }
             SessionStatus::Completed => {
                 draw_running_session(&mut stdout, pattern, snapshot, direction, options)?;
-                return show_elapsed(&mut stdout, snapshot.active_elapsed_ms(), true);
+                player.play_end_chime();
+                show_elapsed(&mut stdout, snapshot.active_elapsed_ms(), true)?;
+                return Ok(SessionStatus::Completed);
             }
             SessionStatus::Quit => {
-                return show_elapsed(&mut stdout, snapshot.active_elapsed_ms(), false);
+                show_elapsed(&mut stdout, snapshot.active_elapsed_ms(), false)?;
+                return Ok(SessionStatus::Quit);
             }
         }
 

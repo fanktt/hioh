@@ -64,6 +64,19 @@ Ring the terminal bell at each phase change with `--bell`:
 cargo run -- box --plain --bell --cycles 1 --seconds 4
 ```
 
+Play a soft wave sound as each phase starts, and a chime when the session
+completes, with `--sound` (or turn on Sound in the menu, which remembers it).
+`--no-sound` silences one session, and `--bell` can be used alongside sound:
+
+```bash
+cargo run -- box --sound --cycles 1 --seconds 4
+```
+
+With no audio device (over SSH, in a container, in CI), sound quietly stays
+off. Sound is a default cargo feature; on Linux it needs the ALSA headers
+(`libasound2-dev` on Debian and Ubuntu). Build without it with
+`cargo build --no-default-features`.
+
 Recommended accessible command:
 
 ```bash

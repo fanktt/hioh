@@ -87,6 +87,12 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
+      - name: Install ALSA headers for native sound
+        if: steps.changes.outputs.run_full == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libasound2-dev
+
       - name: Install Wasm toolchain
         if: steps.changes.outputs.run_full == 'true'
         uses: ./.github/actions/install-wasm-tools

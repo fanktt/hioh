@@ -152,3 +152,45 @@ fn up_down_move_focus_and_left_right_adjust() {
     state.prev_field();
     assert_eq!(state.focus(), MenuField::Mode);
 }
+
+#[test]
+fn sound_is_the_last_field_and_left_right_turn_it_off_and_on() {
+    for mode in [Mode::Box, Mode::Equal, Mode::FourSevenEight] {
+        let mut state = MenuState::new(&MenuSelection {
+            mode,
+            cycles: 2,
+            seconds: 4,
+        });
+        assert!(!state.sound());
+        for _ in 0..5 {
+            state.next_field();
+        }
+        assert_eq!(state.focus(), MenuField::Sound);
+        assert_eq!(state.all_fields().last(), Some(&MenuField::Sound));
+
+        state.increase();
+        assert!(state.sound());
+        state.increase();
+        assert!(state.sound());
+        state.decrease();
+        assert!(!state.sound());
+        assert_eq!(state.cycles(), 2);
+
+        state.prev_field();
+        assert_eq!(state.focus(), MenuField::Cycles);
+    }
+}
+
+#[test]
+fn menu_starts_with_the_remembered_sound_preference() {
+    let defaults = MenuSelection {
+        mode: Mode::Equal,
+        cycles: 3,
+        seconds: 5,
+    };
+    let state = MenuState::new(&defaults).with_sound(true);
+
+    assert!(state.sound());
+    assert_eq!(state.selection(), defaults);
+    assert_eq!(state.focus(), MenuField::Mode);
+}

@@ -11,3 +11,14 @@ resolver = "3"
 clap = { version = "4.6.7", features = ["derive"] }
 crossterm = "0.29.0"
 hioh-core = { path = "crates/core" }
+rodio = { version = "0.23.0", default-features = false, features = ["playback"], optional = true }
+
+[features]
+default = ["sound"]
+# Native Audio Cue playback. Turn off with `--no-default-features` to build
+# without an audio stack (on Linux, without the ALSA headers).
+sound = ["dep:rodio", "dep:libc"]
+
+[target.'cfg(unix)'.dependencies]
+# Used only to keep the audio stack's startup messages off the terminal.
+libc = { version = "0.2", optional = true }

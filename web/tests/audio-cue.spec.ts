@@ -1,13 +1,16 @@
 import { expect, test } from "@playwright/test";
 import {
-  END_CHIME,
-  MAX_CUE_SPAN_MS,
-  MIN_CUE_SPAN_MS,
   audioCueForTransition,
   cueSpanMs,
+  endChime,
+  maxCueSpanMs,
+  minCueSpanMs,
   scheduleSound,
   soundForCue,
 } from "../src/audio-cue";
+import { initWasmForTests } from "./wasm";
+
+initWasmForTests();
 
 test("each phase label maps to its own cue with both holds sharing one", () => {
   expect(audioCueForTransition(null, "Inhale")).toBe("inhale");
@@ -108,13 +111,13 @@ test("inhale and exhale stretch to the phase length while the hold stays one lap
 
 test("stretched cues stay within the span limits for any phase length", () => {
   for (const cue of ["inhale", "exhale"] as const) {
-    expect(cueSpanMs(soundForCue(cue, 1))).toBeCloseTo(MIN_CUE_SPAN_MS, 6);
-    expect(cueSpanMs(soundForCue(cue, 60))).toBeCloseTo(MAX_CUE_SPAN_MS, 6);
-    expect(cueSpanMs(soundForCue(cue, 2 ** 32 - 1))).toBeCloseTo(MAX_CUE_SPAN_MS, 6);
+    expect(cueSpanMs(soundForCue(cue, 1))).toBeCloseTo(minCueSpanMs(), 6);
+    expect(cueSpanMs(soundForCue(cue, 60))).toBeCloseTo(maxCueSpanMs(), 6);
+    expect(cueSpanMs(soundForCue(cue, 2 ** 32 - 1))).toBeCloseTo(maxCueSpanMs(), 6);
     for (const invalid of [0, -3, Number.NaN]) {
       expect(soundForCue(cue, invalid)).toEqual(soundForCue(cue));
     }
-    expect(cueSpanMs(soundForCue(cue, Number.POSITIVE_INFINITY))).toBeCloseTo(MAX_CUE_SPAN_MS, 6);
+    expect(cueSpanMs(soundForCue(cue, Number.POSITIVE_INFINITY))).toBeCloseTo(maxCueSpanMs(), 6);
   }
 });
 
@@ -189,8 +192,8 @@ test("drifting layers vary only after the attack and never exceed their gain", (
 });
 
 test("end chime is a soft C-major pad without a rhythmic strike", () => {
-  expect(END_CHIME.map((layer) => layer.fromHz)).toEqual([261.63, 329.63, 392.0]);
-  for (const layer of END_CHIME) {
+  expect(endChime().map((layer) => layer.fromHz)).toEqual([261.63, 329.63, 392.0]);
+  for (const layer of endChime()) {
     expect(layer.type).toBe("tone");
     if (layer.type === "tone") {
       expect(layer.wave).toBe("sine");

@@ -44,6 +44,7 @@ pub enum MenuField {
     Mode,
     Seconds,
     Cycles,
+    Sound,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +53,7 @@ pub struct MenuState {
     focus: MenuField,
     cycles: u32,
     seconds: u64,
+    sound: bool,
 }
 
 impl MenuState {
@@ -65,7 +67,18 @@ impl MenuState {
             focus: MenuField::Mode,
             cycles: clamp_cycles(defaults.cycles),
             seconds: defaults.seconds.max(1),
+            sound: false,
         }
+    }
+
+    /// Starts the Sound field at `sound` instead of off.
+    pub fn with_sound(mut self, sound: bool) -> Self {
+        self.sound = sound;
+        self
+    }
+
+    pub fn sound(&self) -> bool {
+        self.sound
     }
 
     pub fn mode(&self) -> Mode {
@@ -101,7 +114,7 @@ impl MenuState {
             MenuField::Mode if self.mode_uses_seconds() => MenuField::Seconds,
             MenuField::Mode => MenuField::Cycles,
             MenuField::Seconds => MenuField::Cycles,
-            MenuField::Cycles => MenuField::Cycles,
+            MenuField::Cycles | MenuField::Sound => MenuField::Sound,
         };
     }
 
@@ -111,6 +124,7 @@ impl MenuState {
             MenuField::Seconds => MenuField::Mode,
             MenuField::Cycles if self.mode_uses_seconds() => MenuField::Seconds,
             MenuField::Cycles => MenuField::Mode,
+            MenuField::Sound => MenuField::Cycles,
         };
     }
 
@@ -129,6 +143,7 @@ impl MenuState {
             MenuField::Cycles => {
                 self.cycles = self.cycles.saturating_sub(1).max(1);
             }
+            MenuField::Sound => self.sound = false,
         }
     }
 
@@ -147,6 +162,7 @@ impl MenuState {
             MenuField::Cycles => {
                 self.cycles = clamp_cycles(self.cycles.saturating_add(1));
             }
+            MenuField::Sound => self.sound = true,
         }
     }
 
@@ -168,9 +184,14 @@ impl MenuState {
 
     pub fn all_fields(&self) -> Vec<MenuField> {
         if self.mode_uses_seconds() {
-            vec![MenuField::Mode, MenuField::Seconds, MenuField::Cycles]
+            vec![
+                MenuField::Mode,
+                MenuField::Seconds,
+                MenuField::Cycles,
+                MenuField::Sound,
+            ]
         } else {
-            vec![MenuField::Mode, MenuField::Cycles]
+            vec![MenuField::Mode, MenuField::Cycles, MenuField::Sound]
         }
     }
 }
@@ -179,9 +200,15 @@ fn clamp_cycles(cycles: u32) -> u32 {
     cycles.clamp(1, MAX_CYCLES)
 }
 
-pub fn select_session(defaults: &MenuSelection, colors_enabled: bool) -> io::Result<MenuSelection> {
+/// Runs the interactive menu and returns the chosen session and whether
+/// Sound is on.
+pub fn select_session(
+    defaults: &MenuSelection,
+    sound: bool,
+    colors_enabled: bool,
+) -> io::Result<(MenuSelection, bool)> {
     let mut stdout = io::stdout();
-    let mut state = MenuState::new(defaults);
+    let mut state = MenuState::new(defaults).with_sound(sound);
 
     terminal::enable_raw_mode()?;
     if let Err(err) = execute!(stdout, cursor::Hide) {
@@ -194,7 +221,7 @@ pub fn select_session(defaults: &MenuSelection, colors_enabled: bool) -> io::Res
     execute!(stdout, cursor::Show)?;
     terminal::disable_raw_mode()?;
 
-    result
+    result.map(|selection| (selection, state.sound()))
 }
 
 fn run_menu(
@@ -264,6 +291,17 @@ fn draw(stdout: &mut impl Write, state: &MenuState, colors_enabled: bool) -> io:
         "Cycles",
         &state.cycles.to_string(),
         state.focus == MenuField::Cycles,
+        accent,
+        dim,
+        colors_enabled,
+    )?;
+
+    // Sound
+    field_row(
+        stdout,
+        "Sound",
+        if state.sound { "On" } else { "Off" },
+        state.focus == MenuField::Sound,
         accent,
         dim,
         colors_enabled,
