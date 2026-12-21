@@ -1,6 +1,9 @@
+use std::fmt::Write as _;
+
 use hioh_core::{
-    BreathingSession, Direction, Pattern, SessionAction, SessionError, SessionStatus,
-    phase_accessible_label, phase_label, phase_plain_progress_bar, phase_progress_bar,
+    AudioCue, BreathingSession, CueLayer, Direction, MAX_CUE_SPAN_MS, MIN_CUE_SPAN_MS, Pattern,
+    SessionAction, SessionError, SessionStatus, end_chime, phase_accessible_label, phase_label,
+    phase_plain_progress_bar, phase_progress_bar, sound_for_cue,
 };
 use wasm_bindgen::prelude::*;
 
@@ -129,4 +132,120 @@ fn parse_seconds(seconds: &str) -> Result<u64, JsValue> {
 
 fn session_error(error: SessionError) -> JsValue {
     JsValue::from_str(&format!("invalid breathing session: {error:?}"))
+}
+
+/// The cue (`"inhale"`, `"hold"` or `"exhale"`) to play when the displayed
+/// phase label changes, or `undefined` when none should play.
+#[wasm_bindgen]
+pub fn audio_cue_for_transition(previous_label: Option<String>, label: &str) -> Option<String> {
+    hioh_core::audio_cue_for_transition(previous_label.as_deref(), label)
+        .map(|cue| cue.name().to_owned())
+}
+
+/// The layers of a cue as a JSON array, stretched to `phase_seconds` when it
+/// is a positive length. Field names match the web's `CueLayer` type.
+#[wasm_bindgen]
+pub fn cue_sound_json(cue: &str, phase_seconds: Option<f64>) -> Result<String, JsValue> {
+    let cue = AudioCue::from_name(cue).ok_or_else(|| JsValue::from_str("unknown audio cue"))?;
+    Ok(layers_json(&sound_for_cue(cue, phase_seconds)))
+}
+
+/// The End Chime's layers as a JSON array.
+#[wasm_bindgen]
+pub fn end_chime_json() -> String {
+    layers_json(end_chime())
+}
+
+#[wasm_bindgen]
+pub fn min_cue_span_ms() -> f64 {
+    MIN_CUE_SPAN_MS
+}
+
+#[wasm_bindgen]
+pub fn max_cue_span_ms() -> f64 {
+    MAX_CUE_SPAN_MS
+}
+
+fn layers_json(layers: &[CueLayer]) -> String {
+    let mut json = String::from("[");
+    for (index, layer) in layers.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        // Every value is finite, and f64's Display never uses an exponent,
+        // so each number is valid JSON as written.
+        let _ = match layer {
+            CueLayer::Noise(noise) => write!(
+                json,
+                "{{\"type\":\"noise\",\"filterType\":\"{}\",\"fromHz\":{},\"toHz\":{},\"durationMs\":{},\"attackMs\":{},\"releaseMs\":{},\"gain\":{},\"q\":{},\"offsetMs\":{},\"space\":{},\"drift\":{}}}",
+                noise.filter_type.name(),
+                noise.from_hz,
+                noise.to_hz,
+                noise.duration_ms,
+                noise.attack_ms,
+                noise.release_ms,
+                noise.gain,
+                noise.q,
+                noise.offset_ms,
+                noise.space,
+                noise.drift,
+            ),
+            CueLayer::Tone(tone) => write!(
+                json,
+                "{{\"type\":\"tone\",\"wave\":\"{}\",\"fromHz\":{},\"toHz\":{},\"durationMs\":{},\"attackMs\":{},\"releaseMs\":{},\"gain\":{},\"offsetMs\":{}}}",
+                tone.wave.name(),
+                tone.from_hz,
+                tone.to_hz,
+                tone.duration_ms,
+                tone.attack_ms,
+                tone.release_ms,
+                tone.gain,
+                tone.offset_ms,
+            ),
+        };
+    }
+    json.push(']');
+    json
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layers_serialize_with_the_web_field_names() {
+        let json = cue_sound_json("hold", None).unwrap();
+        assert!(json.starts_with("[{\"type\":\"noise\",\"filterType\":\"bandpass\""));
+        assert!(json.contains("\"durationMs\":1400,"));
+        assert!(json.ends_with("\"space\":0.35,\"drift\":0.3}]"));
+        let chime = end_chime_json();
+        assert_eq!(chime.matches("\"type\":\"tone\"").count(), 3);
+        assert!(chime.contains("\"wave\":\"sine\",\"fromHz\":261.63"));
+    }
+
+    #[test]
+    fn stretched_and_extreme_cues_stay_valid_json_numbers() {
+        for seconds in [
+            Some(1.0),
+            Some(8.0),
+            Some(4_294_967_295.0),
+            Some(f64::INFINITY),
+        ] {
+            let json = cue_sound_json("exhale", seconds).unwrap();
+            assert!(!json.contains("inf") && !json.contains("NaN") && !json.contains("e+"));
+        }
+    }
+
+    #[test]
+    fn transitions_use_the_core_rules() {
+        assert_eq!(
+            audio_cue_for_transition(None, "Inhale").as_deref(),
+            Some("inhale")
+        );
+        assert_eq!(audio_cue_for_transition(Some("Hold".into()), "Hold"), None);
+        assert_eq!(
+            audio_cue_for_transition(Some("Hold".into()), "Paused"),
+            None
+        );
+    }
 }

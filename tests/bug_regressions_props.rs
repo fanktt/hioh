@@ -192,12 +192,20 @@ fn prop_menu_state_invariants_across_arbitrary_key_sequences() {
             if state.mode() == Mode::FourSevenEight {
                 assert_ne!(state.focus(), MenuField::Seconds);
                 assert!(!state.mode_uses_seconds());
-                assert_eq!(state.all_fields(), vec![MenuField::Mode, MenuField::Cycles]);
+                assert_eq!(
+                    state.all_fields(),
+                    vec![MenuField::Mode, MenuField::Cycles, MenuField::Sound]
+                );
             } else {
                 assert!(state.mode_uses_seconds());
                 assert_eq!(
                     state.all_fields(),
-                    vec![MenuField::Mode, MenuField::Seconds, MenuField::Cycles]
+                    vec![
+                        MenuField::Mode,
+                        MenuField::Seconds,
+                        MenuField::Cycles,
+                        MenuField::Sound
+                    ]
                 );
             }
         }

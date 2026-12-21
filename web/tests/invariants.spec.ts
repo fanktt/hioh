@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { END_CHIME, audioCueForTransition, soundForCue, type AudioCue } from "../src/audio-cue";
+import { audioCueForTransition, endChime, soundForCue, type AudioCue } from "../src/audio-cue";
 import {
   MAX_CYCLES,
   MAX_SECONDS,
@@ -20,6 +20,9 @@ import {
   type StorageLike,
 } from "../src/preferences";
 import { PHASE_FLASH_MS, phaseLabelStyleCode } from "../src/session-rendering";
+import { initWasmForTests } from "./wasm";
+
+initWasmForTests();
 
 function makeRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -149,7 +152,7 @@ test("F4 & regressions 70a4803/03ffdd8: audio cue transitions and envelope bound
       expect(layer.gain).toBeLessThanOrEqual(0.4);
     }
   }
-  for (const layer of END_CHIME) {
+  for (const layer of endChime()) {
     expect(layer.type).toBe("tone");
     expect(layer.attackMs + layer.releaseMs).toBeLessThanOrEqual(layer.durationMs);
     expect(layer.gain).toBeGreaterThan(0);

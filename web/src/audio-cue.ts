@@ -1,3 +1,11 @@
+import {
+  audio_cue_for_transition as wasmAudioCueForTransition,
+  cue_sound_json,
+  end_chime_json,
+  max_cue_span_ms,
+  min_cue_span_ms,
+} from "./wasm/hioh_web";
+
 export type AudioCue = "inhale" | "exhale" | "hold";
 
 export type ToneLayer = Readonly<{
@@ -33,191 +41,48 @@ export type CueLayer = ToneLayer | NoiseLayer;
 
 export type CueSound = readonly CueLayer[];
 
-function tone(partial: Omit<ToneLayer, "type" | "offsetMs"> & { offsetMs?: number }): ToneLayer {
-  return { type: "tone", offsetMs: 0, ...partial };
+// The cue design (layer tables, which cue a phase change plays, and how a cue
+// stretches to its phase) lives in hioh-core and is shared with the terminal
+// CLI. This module only renders it with Web Audio.
+
+function parseSound(json: string): CueSound {
+  return JSON.parse(json) as CueSound;
 }
-
-function noise(partial: Omit<NoiseLayer, "type" | "offsetMs" | "space" | "drift"> & {
-  offsetMs?: number;
-  space?: number;
-  drift?: number;
-}): NoiseLayer {
-  return { type: "noise", offsetMs: 0, space: 0, drift: 0, ...partial };
-}
-
-// Sandy-shore wave design. Every layer is pink noise with S-curve fades, so
-// nothing strikes: the inhale is the swell gathering while the backwash hisses
-// off the sand, the hold is one small lap, and the exhale is the wave spilling
-// over — a low body, a soft crest, then foam fizzing as the water runs out.
-// The table is the reference shape; soundForCue stretches the inhale and
-// exhale to the phase they accompany.
-const CUE_SOUNDS: Readonly<Record<AudioCue, CueSound>> = {
-  inhale: [
-    noise({
-      filterType: "lowpass",
-      fromHz: 240,
-      toHz: 720,
-      durationMs: 2600,
-      attackMs: 1500,
-      releaseMs: 1000,
-      gain: 0.2,
-      q: 0.5,
-      space: 0.3,
-      drift: 0.3,
-    }),
-    noise({
-      filterType: "bandpass",
-      fromHz: 1600,
-      toHz: 2800,
-      durationMs: 2200,
-      attackMs: 1300,
-      releaseMs: 800,
-      gain: 0.06,
-      q: 0.5,
-      space: 0.4,
-      drift: 0.5,
-    }),
-  ],
-  hold: [
-    noise({
-      filterType: "bandpass",
-      fromHz: 520,
-      toHz: 340,
-      durationMs: 1400,
-      attackMs: 500,
-      releaseMs: 800,
-      gain: 0.14,
-      q: 0.7,
-      space: 0.35,
-      drift: 0.3,
-    }),
-  ],
-  exhale: [
-    noise({
-      filterType: "lowpass",
-      fromHz: 260,
-      toHz: 130,
-      durationMs: 2200,
-      attackMs: 380,
-      releaseMs: 1500,
-      gain: 0.24,
-      q: 0.5,
-      space: 0.15,
-      drift: 0.3,
-    }),
-    noise({
-      filterType: "bandpass",
-      fromHz: 1300,
-      toHz: 520,
-      durationMs: 2400,
-      attackMs: 450,
-      releaseMs: 1600,
-      gain: 0.13,
-      q: 0.5,
-      space: 0.45,
-      drift: 0.6,
-    }),
-    noise({
-      filterType: "lowpass",
-      fromHz: 800,
-      toHz: 240,
-      durationMs: 3400,
-      attackMs: 900,
-      releaseMs: 2200,
-      gain: 0.14,
-      q: 0.5,
-      offsetMs: 350,
-      space: 0.3,
-      drift: 0.9,
-    }),
-    noise({
-      filterType: "bandpass",
-      fromHz: 3200,
-      toHz: 1900,
-      durationMs: 3200,
-      attackMs: 1000,
-      releaseMs: 2000,
-      gain: 0.07,
-      q: 0.4,
-      offsetMs: 600,
-      space: 0.5,
-      drift: 1,
-    }),
-  ],
-};
-
-// Session-end chime: a soft C-major pad (C4 + E4 + G4) that fades in and out
-// without any rhythmic strike, so it never sounds like an alarm.
-export const END_CHIME: CueSound = [261.63, 329.63, 392.0].map((hz) =>
-  tone({
-    wave: "sine",
-    fromHz: hz,
-    toHz: hz,
-    durationMs: 1600,
-    attackMs: 220,
-    releaseMs: 900,
-    gain: 0.09,
-  }),
-);
 
 export function audioCueForTransition(
   previousPhaseLabel: string | null,
   phaseLabel: string,
 ): AudioCue | null {
-  if (previousPhaseLabel === phaseLabel) {
-    return null;
-  }
-  if (phaseLabel === "Inhale") {
-    return "inhale";
-  }
-  if (phaseLabel === "Exhale") {
-    return "exhale";
-  }
-  if (phaseLabel === "Hold") {
-    return "hold";
-  }
-  return null;
+  return (wasmAudioCueForTransition(previousPhaseLabel ?? undefined, phaseLabel) ??
+    null) as AudioCue | null;
 }
 
-// Share of the phase a stretched cue spans. The inhale stops a little short
-// so the swell settles before the next cue; the exhale runs out to the end.
-// The hold is a single lap and keeps its own length.
-const CUE_PHASE_FILL: Readonly<Record<AudioCue, number | null>> = {
-  inhale: 0.9,
-  hold: null,
-  exhale: 1,
-};
+// Session-end chime: a soft C-major pad (C4 + E4 + G4) that fades in and out
+// without any rhythmic strike, so it never sounds like an alarm.
+export function endChime(): CueSound {
+  return parseSound(end_chime_json());
+}
 
 // A wave squeezed under a couple of seconds turns into a click and one
-// dragged out past a quarter minute stops reading as a wave, so the span is
-// held between these whatever the phase length.
-export const MIN_CUE_SPAN_MS = 1_800;
-export const MAX_CUE_SPAN_MS = 16_000;
+// dragged out past a quarter minute stops reading as a wave, so a stretched
+// cue's span is held between these whatever the phase length.
+export function minCueSpanMs(): number {
+  return min_cue_span_ms();
+}
+
+export function maxCueSpanMs(): number {
+  return max_cue_span_ms();
+}
 
 export function cueSpanMs(sound: CueSound): number {
   return Math.max(...sound.map((layer) => layer.offsetMs + layer.durationMs));
 }
 
 // With a phase length, the inhale and exhale are scaled in time to span that
-// phase; without one, the reference shape is returned.
+// phase; without one, the reference shape is returned. The hold keeps its own
+// length either way.
 export function soundForCue(cue: AudioCue, phaseSeconds?: number): CueSound {
-  const sound = CUE_SOUNDS[cue];
-  const fill = CUE_PHASE_FILL[cue];
-  if (fill === null || phaseSeconds === undefined || !(phaseSeconds > 0)) {
-    return sound;
-  }
-  const span = Math.min(
-    MAX_CUE_SPAN_MS,
-    Math.max(MIN_CUE_SPAN_MS, Math.min(phaseSeconds, 1e6) * 1_000 * fill),
-  );
-  const scale = span / cueSpanMs(sound);
-  return sound.map((layer) => ({
-    ...layer,
-    durationMs: layer.durationMs * scale,
-    attackMs: layer.attackMs * scale,
-    releaseMs: layer.releaseMs * scale,
-    offsetMs: layer.offsetMs * scale,
-  }));
+  return parseSound(cue_sound_json(cue, phaseSeconds));
 }
 
 let audioContext: AudioContext | null = null;
@@ -508,5 +373,5 @@ export function playCue(cue: AudioCue, phaseSeconds?: number): void {
 }
 
 export function playEndChime(): void {
-  playSound(END_CHIME);
+  playSound(endChime());
 }

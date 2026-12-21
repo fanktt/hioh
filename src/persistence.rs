@@ -61,6 +61,62 @@ pub fn save_at(path: &Path, selection: &MenuSelection) -> io::Result<()> {
     fs::write(path, lines.join("\n") + "\n")
 }
 
+/// The remembered Sound preference; `None` when it was never saved.
+pub fn load_sound() -> Option<bool> {
+    let path = config_path()?;
+    load_sound_at(&path)
+}
+
+pub fn load_sound_at(path: &Path) -> Option<bool> {
+    parse_sound(&fs::read_to_string(path).ok()?)
+}
+
+pub fn save_sound(sound: bool) -> io::Result<()> {
+    let path = config_path().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "could not determine config directory",
+        )
+    })?;
+    save_sound_at(&path, sound)
+}
+
+/// Stores the Sound preference as `sound=on` or `sound=off`. It applies to
+/// every mode, so it has no mode prefix.
+pub fn save_sound_at(path: &Path, sound: bool) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut lines: Vec<String> = fs::read_to_string(path)
+        .unwrap_or_default()
+        .lines()
+        .map(|s| s.to_string())
+        .collect();
+    let value = if sound { "on" } else { "off" };
+    update_or_append(&mut lines, SOUND_KEY, &format!("{SOUND_KEY}={value}"));
+    fs::write(path, lines.join("\n") + "\n")
+}
+
+/// Resolve the `sound` key, letting the last occurrence win like `parse`
+/// does. Anything but `on` or `off` counts as unset.
+pub fn parse_sound(content: &str) -> Option<bool> {
+    for line in content.lines().rev() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if key.trim() == SOUND_KEY {
+            return match value.trim() {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
+const SOUND_KEY: &str = "sound";
+
 fn config_path() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     Some(
@@ -247,6 +303,41 @@ mod tests {
         let content = "last_mode=box\nbox_seconds=4\nbox_cycles=100\n";
         let loaded = parse(content, Mode::Box).unwrap();
         assert_eq!(loaded.cycles, 99);
+    }
+
+    #[test]
+    fn sound_roundtrips_without_touching_mode_settings() {
+        let path = temp_config_path();
+        assert_eq!(load_sound_at(&path), None);
+        save_at(
+            &path,
+            &MenuSelection {
+                mode: Mode::Box,
+                seconds: 6,
+                cycles: 5,
+            },
+        )
+        .unwrap();
+        save_sound_at(&path, true).unwrap();
+        assert_eq!(load_sound_at(&path), Some(true));
+        save_sound_at(&path, false).unwrap();
+        assert_eq!(load_sound_at(&path), Some(false));
+
+        let loaded = load_at(&path).unwrap();
+        assert_eq!(loaded.mode, Mode::Box);
+        assert_eq!(loaded.seconds, 6);
+        assert_eq!(loaded.cycles, 5);
+        let content = fs::read_to_string(&path).unwrap();
+        assert_eq!(content.matches("sound=").count(), 1);
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn sound_parser_lets_the_last_line_win_and_ignores_junk() {
+        assert_eq!(parse_sound("sound=on\nsound=off\n"), Some(false));
+        assert_eq!(parse_sound("sound = on\n"), Some(true));
+        assert_eq!(parse_sound("sound=loud\n"), None);
+        assert_eq!(parse_sound("last_mode=box\n"), None);
     }
 
     #[test]

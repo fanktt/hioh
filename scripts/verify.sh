@@ -53,6 +53,7 @@ run_step pnpm --dir "$WEB_DIR" install --frozen-lockfile
 run_step cargo fmt --check
 run_step env RUST_TEST_THREADS=1 cargo test --workspace
 run_step cargo clippy --workspace --all-targets -- -D warnings
+run_step cargo clippy -p hioh --no-default-features --all-targets -- -D warnings
 run_step cargo build --release --workspace
 run_step cargo test -p hioh-core --target "$WASM_TARGET" --no-run
 run_step cargo test -p hioh-web --target "$WASM_TARGET" --no-run

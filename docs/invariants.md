@@ -164,7 +164,9 @@ Let a session state be $\sigma = (\text{pat}, C, \text{inf}, \text{st}, c, i, e_
   - All per-pattern bounds hold and adjusting one pattern never mutates another pattern's settings. ∎
 
 ### F4. Audio Cue Transition & Envelope Safety (Regression `70a4803` / `03ffdd8`)
+- **Scope**: the cue tables and helpers live in `hioh-core` (`crates/core/src/audio_cue.rs`) and are shared by the web and the CLI; the invariant is enforced on the core table by its unit tests and on the web through the wasm bindings in `web/tests/invariants.spec.ts`.
 - **Invariant**:
   - `audioCueForTransition(prev, curr)` returns non-null iff `prev !== curr && curr ∈ {"Inhale", "Hold", "Exhale"}`.
   - Every layer in every cue (at any phase length) and `END_CHIME` satisfies `attackMs > 0`, `releaseMs > 0`, `attackMs + releaseMs <= durationMs`, `0 < gain <= 0.4`.
-  - Zero Web Audio nodes are scheduled whenever `AudioContext.state !== "running"`. ∎
+  - Zero Web Audio nodes are scheduled whenever `AudioContext.state !== "running"`.
+  - In the CLI, a missing or failing audio device leaves sound off without stopping or stalling the session. ∎
