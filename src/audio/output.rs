@@ -43,7 +43,7 @@ impl Source for EngineSource {
 pub(super) fn open(engine: Engine) -> Option<Box<dyn std::any::Any>> {
     with_stderr_silenced(|| {
         catch_unwind(AssertUnwindSafe(|| {
-            let mut sink = rodio::DeviceSinkBuilder::open_default_sink().ok()?;
+            let mut sink = open_default_sink()?;
             sink.log_on_drop(false);
             sink.mixer().add(EngineSource(engine));
             Some(Box::new(sink) as Box<dyn std::any::Any>)
@@ -51,6 +51,19 @@ pub(super) fn open(engine: Engine) -> Option<Box<dyn std::any::Any>> {
         .ok()
         .flatten()
     })
+}
+
+/// Opens the default device, falling back to the device's own buffer size.
+/// rodio asks for about 50 ms of buffer (2048 frames at 44.1 kHz), which
+/// some devices reject: Bluetooth headphones on macOS cap it at 1024.
+fn open_default_sink() -> Option<rodio::MixerDeviceSink> {
+    rodio::DeviceSinkBuilder::open_default_sink()
+        .or_else(|_| {
+            rodio::DeviceSinkBuilder::from_default_device()?
+                .with_buffer_size(rodio::cpal::BufferSize::Default)
+                .open_stream()
+        })
+        .ok()
 }
 
 /// Runs `open` with standard error pointed at /dev/null. With no sound card
