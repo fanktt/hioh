@@ -2,6 +2,13 @@
 name = "hioh"
 version = "0.1.0"
 edition = "2024"
+description = "Terminal breathing trainer for box, equal, and 4-7-8 breathing"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/fanktt/hioh"
+homepage = "https://fanktt.github.io/hioh/"
+readme = "README.md"
+keywords = ["breathing", "meditation", "terminal", "cli", "wellness"]
+categories = ["command-line-utilities"]
 
 [workspace]
 members = [".", "crates/core", "crates/web"]
