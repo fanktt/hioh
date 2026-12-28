@@ -2,6 +2,30 @@
 
 `hioh` is a terminal breathing trainer with interactive and direct CLI modes.
 
+## Prerequisites and build
+
+You need a stable Rust toolchain ([rustup](https://rustup.rs/)). Native sound
+is a default cargo feature, and on Linux it needs the ALSA development headers:
+
+```bash
+sudo apt-get install libasound2-dev   # Debian and Ubuntu
+```
+
+macOS and Windows need nothing extra. To build without sound, and without the
+ALSA headers, turn off default features:
+
+```bash
+cargo build --release --no-default-features
+```
+
+Build an optimized binary at `target/release/hioh`, or install it on your
+`PATH`:
+
+```bash
+cargo build --release
+cargo install --path .
+```
+
 ## Usage
 
 Open the interactive menu:
@@ -73,9 +97,8 @@ cargo run -- box --sound --cycles 1 --seconds 4
 ```
 
 With no audio device (over SSH, in a container, in CI), sound quietly stays
-off. Sound is a default cargo feature; on Linux it needs the ALSA headers
-(`libasound2-dev` on Debian and Ubuntu). Build without it with
-`cargo build --no-default-features`.
+off. Builds without the `sound` feature (see
+[Prerequisites and build](#prerequisites-and-build)) have no audio cues.
 
 Recommended accessible command:
 
@@ -210,3 +233,16 @@ To run the same smoke tests against the GitHub Pages project-site base path:
 cd web
 HIOH_BASE_PATH=/hioh/ pnpm test:e2e
 ```
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in this work by you, as defined in the Apache-2.0 license, shall
+be dual licensed as above, without any additional terms or conditions.

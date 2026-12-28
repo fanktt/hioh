@@ -9,7 +9,7 @@ cd "$ROOT_DIR"
 
 # Pins matching .github/workflows/ci.yml and scripts/verify.sh.
 # wasm-bindgen-cli follows the wasm-bindgen crate locked in Cargo.lock.
-PNPM_VERSION="11.5.0"
+PNPM_VERSION="12.4.2"
 WASM_PACK_VERSION="0.15.0"
 WASM_BINDGEN_VERSION="$("$ROOT_DIR/scripts/wasm-bindgen-version.sh")"
 WASM_TARGET="wasm32-unknown-unknown"
@@ -23,7 +23,7 @@ step() { printf '\n==> [%s] %s\n' "$(date -u '+%H:%M:%S')" "$*"; }
 # --- System packages ---------------------------------------------------------
 
 step "Checking system packages"
-system_packages=(build-essential pkg-config curl ca-certificates git)
+system_packages=(build-essential pkg-config curl ca-certificates git libasound2-dev)
 missing=()
 for package in "${system_packages[@]}"; do
   if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -qx 'install ok installed'; then

@@ -3,6 +3,9 @@ name = "hioh-web"
 version = "0.1.0"
 edition = "2024"
 description = "WebAssembly adapter for the hioh breathing session core"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/fanktt/hioh"
+publish = false
 
 [lib]
 crate-type = ["cdylib", "rlib"]

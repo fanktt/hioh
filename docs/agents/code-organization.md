@@ -33,5 +33,3 @@
 
 - Use `rustfmt`; do not hand-align code.
 - Use `snake_case` for functions, variables, and module files; use `PascalCase` for types and enum variants.
-
-The files under `docs/superpowers/` are historical design context. Check the current implementation and current guidance before treating them as authoritative.
